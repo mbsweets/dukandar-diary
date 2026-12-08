@@ -1,0 +1,18 @@
+{
+  "name": "दुकानदार डायरी — उधार और हिसाब",
+  "short_name": "दुकानदार डायरी",
+  "description": "उधार खाता, बिल और गल्ले का पक्का हिसाब — हर दुकान के लिए।",
+  "lang": "hi",
+  "start_url": "./#/",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#FBF8F1",
+  "theme_color": "#1C3D6E",
+  "categories": ["business", "finance", "productivity"],
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

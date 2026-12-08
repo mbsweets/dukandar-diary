@@ -1,0 +1,121 @@
+// उधार खाते का पूरा हिसाब — सिर्फ़ शुद्ध फ़ंक्शन, कोई स्क्रीन या स्टोरेज नहीं (टेस्ट आसान)।
+// entry: { id, cid, kind: 'udhar' | 'jama', amt (पैसे), note, at (ISO), del?: true }
+// बैलेंस > 0 = ग्राहक से लेना है; < 0 = ग्राहक का एडवांस जमा है।
+
+import { upiAmount, fmt } from './money.js';
+
+const DAY = 86400000;
+export const live = (list) => list.filter((x) => !x.del);
+
+export function byTime(a, b) {
+  return a.at < b.at ? -1 : a.at > b.at ? 1 : (a.id < b.id ? -1 : 1);
+}
+
+/**
+ * एक ग्राहक का हिसाब। पुराना उधार पहले चुकता माना जाता है (FIFO),
+ * ताकि "कब से बकाया" सही निकले।
+ */
+export function account(entries, now = Date.now()) {
+  const list = live(entries).slice().sort(byTime);
+  let bal = 0, lastAt = null;
+  const queue = []; // बिना चुकाया उधार: {at, left}
+  let credit = 0; // एडवांस
+  for (const e of list) {
+    lastAt = e.at;
+    if (e.kind === 'udhar') {
+      bal += e.amt;
+      let left = e.amt;
+      if (credit > 0) { const use = Math.min(credit, left); credit -= use; left -= use; }
+      if (left > 0) queue.push({ at: e.at, left });
+    } else {
+      bal -= e.amt;
+      let pay = e.amt;
+      while (pay > 0 && queue.length) {
+        const q = queue[0];
+        const use = Math.min(q.left, pay);
+        q.left -= use; pay -= use;
+        if (q.left === 0) queue.shift();
+      }
+      credit += pay;
+    }
+  }
+  const dueSince = bal > 0 && queue.length ? queue[0].at : null;
+  const dueDays = dueSince ? Math.max(0, Math.floor((now - Date.parse(dueSince)) / DAY)) : 0;
+  return { bal, lastAt, dueSince, dueDays, count: list.length };
+}
+
+/** हर लेन-देन के बाद का बाकी (नया सबसे ऊपर)। */
+export function timeline(entries) {
+  let bal = 0;
+  const out = live(entries).slice().sort(byTime).map((e) => {
+    bal += e.kind === 'udhar' ? e.amt : -e.amt;
+    return { ...e, after: bal };
+  });
+  return out.reverse();
+}
+
+/** पूरी दुकान का सार। */
+export function summary(customers, entries, now = Date.now()) {
+  const by = new Map();
+  for (const e of live(entries)) {
+    if (!by.has(e.cid)) by.set(e.cid, []);
+    by.get(e.cid).push(e);
+  }
+  const today = new Date(now); today.setHours(0, 0, 0, 0);
+  const t0 = today.getTime();
+  let lena = 0, advance = 0, dueCount = 0, oldCount = 0, todayGot = 0, todayGave = 0;
+  const rows = live(customers).map((c) => {
+    const acc = account(by.get(c.id) || [], now);
+    if (acc.bal > 0) { lena += acc.bal; dueCount++; if (acc.dueDays >= 30) oldCount++; }
+    if (acc.bal < 0) advance += -acc.bal;
+    return { ...c, ...acc };
+  });
+  for (const e of live(entries)) {
+    if (Date.parse(e.at) >= t0) { if (e.kind === 'jama') todayGot += e.amt; else todayGave += e.amt; }
+  }
+  return { rows, lena, advance, dueCount, oldCount, todayGot, todayGave, advCount: rows.filter((r) => r.bal < 0).length };
+}
+
+/** सूची की छँटाई और खोज। */
+export function filterRows(rows, { q = '', tab = 'all' } = {}) {
+  const s = q.trim().toLowerCase();
+  let r = rows.filter((x) => !s || x.name.toLowerCase().includes(s) || (x.phone || '').includes(s));
+  if (tab === 'old') r = r.filter((x) => x.bal > 0 && x.dueDays >= 30);
+  if (tab === 'adv') r = r.filter((x) => x.bal < 0);
+  if (tab === 'due') r = r.filter((x) => x.bal > 0);
+  return r.sort((a, b) => (b.bal > 0) - (a.bal > 0) || b.dueDays - a.dueDays || b.bal - a.bal || (b.lastAt || '').localeCompare(a.lastAt || ''));
+}
+
+/** UPI भुगतान लिंक (कोई भी UPI ऐप खोलता है)। */
+export function upiLink({ vpa, payee, paise, note }) {
+  if (!vpa) return '';
+  const p = new URLSearchParams({ pa: vpa, pn: payee || '', cu: 'INR' });
+  if (paise > 0) p.set('am', upiAmount(paise));
+  if (note) p.set('tn', note);
+  return 'upi://pay?' + p.toString();
+}
+
+/** विनम्र रिमाइंडर संदेश। */
+export function reminderText({ shop, name, bal, lang = 'hi', link = '' }) {
+  const amt = fmt(bal);
+  if (lang === 'en') {
+    return `Namaste ${name} ji, your balance of ${amt} is pending at ${shop}. Please pay when convenient.` + (link ? `\nPay here: ${link}` : '') + `\nThank you.`;
+  }
+  return `नमस्ते ${name} जी, ${shop} में आपका ${amt} बकाया है। सुविधा हो तो चुका दीजिए।` + (link ? `\nयहाँ से भेजें: ${link}` : '') + `\nधन्यवाद।`;
+}
+
+/** हर एंट्री के बाद ग्राहक को जाने वाला छोटा संदेश। */
+export function entryText({ shop, name, kind, amt, after, lang = 'hi' }) {
+  if (lang === 'en') {
+    return `${shop}: ${kind === 'udhar' ? 'Credit given' : 'Payment received'} ${fmt(amt)}. Balance now ${after > 0 ? fmt(after) + ' due' : after < 0 ? fmt(-after) + ' advance' : 'settled'}. — ${name}`;
+  }
+  const what = kind === 'udhar' ? `${fmt(amt)} का उधार लिखा गया` : `${fmt(amt)} जमा हो गए`;
+  const now = after > 0 ? `अब बाकी ${fmt(after)}` : after < 0 ? `आपका ${fmt(-after)} एडवांस जमा है` : 'हिसाब बराबर';
+  return `नमस्ते ${name} जी, ${shop} में आज ${what}। ${now}। धन्यवाद।`;
+}
+
+/** भारतीय मोबाइल नंबर: 10 अंक, 6–9 से शुरू (+91 / 0 हटाकर)। */
+export function cleanPhone(s) {
+  const d = String(s || '').replace(/\D/g, '').replace(/^(91|0)(?=\d{10}$)/, '');
+  return /^[6-9]\d{9}$/.test(d) ? d : '';
+}
