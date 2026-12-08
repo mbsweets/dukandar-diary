@@ -3,6 +3,7 @@
 // बैलेंस > 0 = ग्राहक से लेना है; < 0 = ग्राहक का एडवांस जमा है।
 
 import { upiAmount, fmt } from './money.js';
+import { nameMatches } from './names.js';
 
 const DAY = 86400000;
 export const live = (list) => list.filter((x) => !x.del);
@@ -79,7 +80,7 @@ export function summary(customers, entries, now = Date.now()) {
 /** सूची की छँटाई और खोज। */
 export function filterRows(rows, { q = '', tab = 'all' } = {}) {
   const s = q.trim().toLowerCase();
-  let r = rows.filter((x) => !s || x.name.toLowerCase().includes(s) || (x.phone || '').includes(s));
+  let r = rows.filter((x) => !s || nameMatches(x.name, s) || (x.phone || '').includes(s));
   if (tab === 'old') r = r.filter((x) => x.bal > 0 && x.dueDays >= 30);
   if (tab === 'adv') r = r.filter((x) => x.bal < 0);
   if (tab === 'due') r = r.filter((x) => x.bal > 0);

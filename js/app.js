@@ -3,8 +3,9 @@ import { toPaise, fmt } from './money.js';
 import { summary, account, timeline, filterRows, reminderText, entryText, cleanPhone, live } from './ledger.js';
 import { parseSpeech } from './voice.js';
 import { demoData } from './demo.js';
+import { nameMatches } from './names.js';
 
-const VERSION = '0.1.0';
+const VERSION = '0.1.1';
 const DEF = { lang: 'hi', mode: 'full', shop: { name: '', owner: '', phone: '', vpa: '' }, large: false, demo: false, onboarded: false, wa: true };
 const S = { set: structuredClone(DEF), customers: [], entries: [], ui: { q: '', tab: 'all' }, entry: null, sheet: null, pickMode: 'full' };
 const $app = document.getElementById('app');
@@ -73,7 +74,12 @@ function route() {
   const p = path.split('/').filter(Boolean);
   return { name: p[0] || '', id: decodeURIComponent(p[1] || ''), q: new URLSearchParams(qs || ''), raw: h };
 }
-const go = (h) => { if (location.hash === h) render(); else location.hash = h; };
+const NAV = [];
+function trackNav() { const h = location.hash || '#/'; if (NAV.length > 1 && NAV[NAV.length - 2] === h) NAV.pop(); else if (NAV[NAV.length - 1] !== h) NAV.push(h); }
+const go = (h, replace) => {
+  if (replace) { history.replaceState(null, '', h); NAV[NAV.length ? NAV.length - 1 : 0] = h; render(); }
+  else if (location.hash === h) render(); else location.hash = h;
+};
 const homeRoute = () => (S.set.mode === 'udhar' ? '#/khata' : '#/home');
 
 function render() {
@@ -134,7 +140,7 @@ function vStart() {
 
 function vSetup() {
   const s = S.set.shop;
-  return `<main class="screen no-tabs"><div class="row"><a class="icon-btn plain" href="#/start" aria-label="${L('वापस', 'Back')}">${ic('back', 24)}</a><h1 class="h1">${L('अपनी दुकान', 'Your shop')}</h1></div>
+  return `<main class="screen no-tabs"><div class="row"><a class="icon-btn plain" data-act="back" href="#/start" aria-label="${L('वापस', 'Back')}">${ic('back', 24)}</a><h1 class="h1">${L('अपनी दुकान', 'Your shop')}</h1></div>
   <form data-form="setup" class="row" style="flex-direction:column;align-items:stretch;gap:.9rem">
   <div><label class="lbl" for="sn">${L('दुकान का नाम', 'Shop name')} *</label><div class="field"><input id="sn" name="name" required maxlength="40" value="${esc(s.name)}" placeholder="${L('जैसे: गुप्ता जनरल स्टोर', 'e.g. Gupta General Store')}" data-autofocus></div></div>
   <div><label class="lbl" for="so">${L('आपका नाम', 'Your name')}</label><div class="field"><input id="so" name="owner" maxlength="40" value="${esc(s.owner)}"></div></div>
@@ -189,7 +195,7 @@ function vCustomer(id) {
   const act = (key, icon, t, style = '') => `<button class="card" data-act="${key}" style="display:flex;flex-direction:column;align-items:center;gap:.25rem;padding:.7rem .3rem;font-size:.82rem;font-weight:700;color:var(--ink);${style}">${ic(icon, 22)}${t}</button>`;
   const rows = tl.map((e) => `<button class="item" data-act="entry-open" data-id="${esc(e.id)}"><span class="grow"><span style="display:block;font-weight:600">${e.kind === 'udhar' ? L('उधार', 'Credit') : L('जमा', 'Paid')}${e.note ? ' — ' + esc(e.note) : ''}${e.edits ? ` <span class="tag gold">${L('बदला गया', 'edited')}</span>` : ''}</span>
     <span class="sub">${dateLabel(e.at)} · ${L('बाकी', 'bal')} ${fmt(e.after)}</span></span><span class="amt ${e.kind === 'udhar' ? 'due' : 'got'}">${e.kind === 'udhar' ? '+' : '−'} ${fmt(e.amt)}</span></button>`).join('');
-  return `<main class="screen no-tabs" style="padding-bottom:6.5rem"><div class="row"><a class="icon-btn plain" href="#/khata" aria-label="${L('वापस', 'Back')}">${ic('back', 24)}</a>
+  return `<main class="screen no-tabs" style="padding-bottom:6.5rem"><div class="row"><a class="icon-btn plain" data-act="back" href="#/khata" aria-label="${L('वापस', 'Back')}">${ic('back', 24)}</a>
   <span class="av ${k}">${esc(ini(c.name))}</span><div class="grow"><h1 class="h2">${esc(c.name)}</h1><div class="sub">${esc(phone)}</div></div>
   ${c.phone ? `<a class="icon-btn" href="tel:+91${esc(c.phone)}" aria-label="${L('कॉल करें', 'Call')}">${ic('call', 20)}</a>` : ''}<button class="icon-btn" data-act="cust-edit" aria-label="${L('ग्राहक बदलें', 'Edit customer')}">${ic('edit', 20)}</button></div>
   <div class="card"><div class="row between"><span class="muted">${a.bal > 0 ? L('लेना है', 'To collect') : a.bal < 0 ? L('एडवांस जमा है', 'Advance') : L('हिसाब बराबर', 'Settled')}</span>${a.dueDays >= 1 ? `<span class="tag ${a.dueDays >= 30 ? 'due' : 'gold'}">${a.dueDays} ${L('दिन से बकाया', 'days due')}</span>` : ''}</div>
@@ -217,9 +223,9 @@ function vEntry(r) {
   const bal = c ? account(entriesOf(c.id)).bal : 0;
   const after = bal + (E.kind === 'udhar' ? amt : -amt);
   const col = E.kind === 'udhar' ? 'due' : 'got';
-  const matches = !c ? live(S.customers).filter((x) => !E.q || x.name.toLowerCase().includes(E.q.toLowerCase()) || (x.phone || '').includes(E.q)).slice(0, 5) : [];
+  const matches = !c ? live(S.customers).filter((x) => !E.q || nameMatches(x.name, E.q) || (x.phone || '').includes(E.q)).slice(0, 5) : [];
   const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '00', '0', '⌫'];
-  return `<main class="screen no-tabs" style="gap:.7rem"><div class="row"><a class="icon-btn plain" href="${c ? '#/c/' + esc(c.id) : homeRoute()}" aria-label="${L('वापस', 'Back')}">${ic('back', 24)}</a>
+  return `<main class="screen no-tabs" style="gap:.7rem"><div class="row"><a class="icon-btn plain" data-act="back" href="${c ? '#/c/' + esc(c.id) : homeRoute()}" aria-label="${L('वापस', 'Back')}">${ic('back', 24)}</a>
   <div class="seg grow"><button class="${E.kind === 'udhar' ? 'on due' : ''}" data-act="kind" data-k="udhar" aria-pressed="${E.kind === 'udhar'}">${L('उधार दिया', 'Gave credit')}</button><button class="${E.kind === 'jama' ? 'on got' : ''}" data-act="kind" data-k="jama" aria-pressed="${E.kind === 'jama'}">${L('पैसा मिला', 'Got payment')}</button></div></div>
   <div class="card gold row" style="gap:.75rem"><button class="icon-btn ${E.listening ? 'listening' : ''}" style="width:3rem;height:3rem;background:#B26A00;border-color:#B26A00;color:#fff" data-act="mic" aria-label="${L('बोलकर लिखें', 'Speak')}">${ic('mic', 22, '#fff', 2.2)}</button>
   <div class="grow"><div style="font-size:.8rem;font-weight:700;color:var(--gold-ink)">${E.listening ? L('सुन रहा हूँ…', 'Listening…') : L('बोलकर लिखें', 'Speak to fill')}</div><div style="font-size:.95rem">${E.heard ? '“' + esc(E.heard) + '”' : L('जैसे: “रमेश को 250 का उधार, चीनी और तेल”', 'e.g. “Ramesh 250 credit, sugar and oil”')}</div></div></div>
@@ -227,12 +233,12 @@ function vEntry(r) {
     : `<div><label class="field">${ic('search', 20, '#6B7080')}<span class="sr">${L('ग्राहक चुनें', 'Choose customer')}</span><input data-in="eq" value="${esc(E.q)}" placeholder="${L('ग्राहक का नाम लिखें', 'Type customer name')}" autocomplete="off"></label>
     <div class="list" style="margin-top:.4rem">${matches.map((m) => `<button class="item" data-act="cust-pick" data-id="${esc(m.id)}"><span class="av zero">${esc(ini(m.name))}</span><span class="grow name">${esc(m.name)}</span><span class="sub">${fmt(account(entriesOf(m.id)).bal)}</span></button>`).join('')}
     ${E.q.trim() ? `<button class="item" data-act="cust-new-q">${ic('plus', 20, '#1C3D6E')}<span class="grow name ink-t">${L('नया ग्राहक जोड़ें', 'Add new customer')}: “${esc(E.q.trim())}”</span></button>` : ''}</div></div>`}
-  <div style="text-align:center"><div class="big ${col}" style="font-size:2.6rem" aria-live="polite">${fmt(amt)}</div></div>
+  <div style="text-align:center"><div class="big ${col}" style="font-size:2.2rem" aria-live="polite">${fmt(amt)}</div></div>
   <div class="grid2"><label class="field">${ic('edit', 18, '#6B7080')}<span class="sr">${L('क्या सामान', 'Note')}</span><input data-in="note" value="${esc(E.note)}" maxlength="80" placeholder="${L('क्या सामान (ज़रूरी नहीं)', 'Items (optional)')}"></label>
   <label class="field"><span class="sr">${L('तारीख़', 'Date')}</span><input type="date" data-in="date" value="${esc(E.date)}" max="${todayStr()}"></label></div>
   <div class="keypad">${keys.map((k) => `<button data-act="key" data-k="${k}" aria-label="${k === '⌫' ? L('मिटाएँ', 'Delete') : k}">${k}</button>`).join('')}</div>
-  <div class="row between" style="padding:0 .2rem"><span style="font-weight:600;color:#3D4352">${L('ग्राहक को WhatsApp पर भी बताएँ', 'Also tell customer on WhatsApp')}</span><button class="toggle ${S.set.wa ? 'on' : ''}" data-act="wa-toggle" aria-pressed="${!!S.set.wa}" aria-label="${L('WhatsApp पर बताएँ', 'Tell on WhatsApp')}"></button></div>
-  <button class="btn ${col} block" data-act="entry-save" ${c && amt > 0 ? '' : 'disabled'}>${L('सेव करें', 'Save')}</button></main>`;
+  <div class="foot-sticky"><div class="row between" style="padding:0 .2rem"><span style="font-weight:600;color:#3D4352">${L('ग्राहक को WhatsApp पर भी बताएँ', 'Also tell customer on WhatsApp')}</span><button class="toggle ${S.set.wa ? 'on' : ''}" data-act="wa-toggle" aria-pressed="${!!S.set.wa}" aria-label="${L('WhatsApp पर बताएँ', 'Tell on WhatsApp')}"></button></div>
+  <button class="btn ${col} block" data-act="entry-save" ${c && amt > 0 ? '' : 'disabled'}>${L('सेव करें', 'Save')}</button></div></main>`;
 }
 
 function vMore() {
@@ -253,7 +259,7 @@ function vTrash() {
   const cs = S.customers.filter((c) => c.del);
   const es = S.entries.filter((e) => e.del);
   const items = [...cs.map((c) => ({ t: 'c', id: c.id, title: c.name, sub: L('ग्राहक', 'Customer') })), ...es.map((e) => ({ t: 'e', id: e.id, title: `${cust(e.cid)?.name || ''} · ${e.kind === 'udhar' ? L('उधार', 'Credit') : L('जमा', 'Paid')} ${fmt(e.amt)}`, sub: dateLabel(e.at) }))];
-  return `<main class="screen no-tabs"><div class="row"><a class="icon-btn plain" href="#/more" aria-label="${L('वापस', 'Back')}">${ic('back', 24)}</a><h1 class="h1">${L('हटाई गई एंट्री', 'Deleted items')}</h1></div>
+  return `<main class="screen no-tabs"><div class="row"><a class="icon-btn plain" data-act="back" href="#/more" aria-label="${L('वापस', 'Back')}">${ic('back', 24)}</a><h1 class="h1">${L('हटाई गई एंट्री', 'Deleted items')}</h1></div>
   <p class="muted" style="margin:0">${L('यहाँ से कोई भी एंट्री वापस ला सकते हैं।', 'You can bring any item back from here.')}</p>
   <div class="list">${items.map((x) => `<div class="item"><span class="grow"><span class="name" style="display:block">${esc(x.title)}</span><span class="sub">${esc(x.sub)}</span></span><button class="btn small" data-act="restore-item" data-t="${x.t}" data-id="${esc(x.id)}">${L('वापस लाएँ', 'Restore')}</button></div>`).join('') || `<div class="empty">${L('कुछ नहीं हटाया गया', 'Nothing deleted')}</div>`}</div></main>`;
 }
@@ -305,8 +311,12 @@ function renderSheet() {
   $sheet.innerHTML = `<div class="sheet-bg" data-act="sheet-bg"><div class="sheet" role="dialog" aria-modal="true"><div class="grip"></div>${body}</div></div>`;
   const f = $sheet.querySelector('[data-autofocus]'); if (f) setTimeout(() => f.focus(), 50);
 }
-const openSheet = (s) => { S.sheet = s; renderSheet(); };
-const closeSheet = () => { S.sheet = null; renderSheet(); };
+const openSheet = (s) => { if (!S.sheet) history.pushState({ ddSheet: 1 }, ''); S.sheet = s; renderSheet(); };
+const hideSheet = () => { S.sheet = null; renderSheet(); };
+/** खिड़की बंद: फ़ोन का बैक दबाने जैसा ही, ताकि history साफ़ रहे। */
+const closeSheet = () => { hideSheet(); if (history.state && history.state.ddSheet) history.back(); };
+/** खिड़की बंद करके किसी और स्क्रीन पर (खिड़की वाली history की जगह)। */
+const closeSheetGo = (h) => { hideSheet(); if (history.state && history.state.ddSheet) go(h, true); else go(h); };
 
 let toastTimer;
 function toast(msg, undo) {
@@ -366,7 +376,7 @@ async function saveEntry() {
   await p;
   S.entry = null;
   toast(L('सेव हो गया', 'Saved') + ' · ' + fmt(amt));
-  go('#/c/' + c.id);
+  if (NAV.length > 1 && NAV[NAV.length - 2] === '#/c/' + c.id) history.back(); else go('#/c/' + c.id, true);
 }
 
 function readForm(f) { return Object.fromEntries(new FormData(f).entries()); }
@@ -385,7 +395,7 @@ async function onSubmit(ev) {
     S.set.shop = { ...S.set.shop, name: d.name.trim(), owner: (d.owner || '').trim(), phone, ...(kind === 'shop' ? { vpa: (d.vpa || '').trim() } : {}) };
     if (kind === 'setup') { S.set.onboarded = true; S.set.mode = S.pickMode; }
     await saveSet(); closeSheet();
-    if (kind === 'setup') go(homeRoute()); else { render(); toast(L('सेव हो गया', 'Saved')); }
+    if (kind === 'setup') go(homeRoute(), true); else { render(); toast(L('सेव हो गया', 'Saved')); }
   }
   if (kind === 'cust') {
     const name = d.name.trim();
@@ -401,8 +411,8 @@ async function onSubmit(ev) {
     const c = { id: db.newId(), name, phone, createdAt: now };
     await putCust(c);
     if (old > 0) await putEntry({ id: db.newId(), cid: c.id, kind: 'udhar', amt: old, note: L('पुराना बाकी', 'Old balance'), at: now, createdAt: now });
-    const from = S.sheet.from; closeSheet();
-    if (from === 'entry' && S.entry) { S.entry.cid = c.id; S.entry.q = ''; render(); } else go('#/c/' + c.id);
+    const from = S.sheet.from;
+    if (from === 'entry' && S.entry) { closeSheet(); S.entry.cid = c.id; S.entry.q = ''; render(); } else closeSheetGo('#/c/' + c.id);
   }
   if (kind === 'entry-edit') {
     const e = S.entries.find((x) => x.id === S.sheet.id);
@@ -428,15 +438,15 @@ const ACT = {
   'demo-end': () => openSheet({ type: 'confirm', title: L('असली हिसाब शुरू करें?', 'Start real accounts?'), text: L('डेमो के सारे नमूना ग्राहक और एंट्री हट जाएँगी। आपका अपना कोई डेटा नहीं हटेगा।', 'All demo customers and entries will be removed. Your own data stays.'), yes: L('हाँ, शुरू करें', 'Yes, start'), run: async () => {
     S.customers = S.customers.filter((c) => !c.demo); S.entries = S.entries.filter((e) => !e.demo);
     await db.wipe(); for (const c of S.customers) await db.put('customers', c); for (const e of S.entries) await db.put('entries', e);
-    S.set.demo = false; if (/\(डेमो\)|\(demo\)/.test(S.set.shop.name)) { S.set.shop.name = ''; S.set.onboarded = false; } await saveSet(); go(S.set.onboarded ? homeRoute() : '#/setup');
+    S.set.demo = false; if (/\(डेमो\)|\(demo\)/.test(S.set.shop.name)) { S.set.shop.name = ''; S.set.onboarded = false; } await saveSet(); go(S.set.onboarded ? homeRoute() : '#/setup', true);
   } }),
-  'confirm-yes': async () => { const r = S.sheet.run; closeSheet(); await r(); },
+  'confirm-yes': async () => { const r = S.sheet.run; hideSheet(); if (history.state && history.state.ddSheet) history.replaceState(null, ''); await r(); },
   'sheet-close': closeSheet,
   'sheet-bg': (t, ev) => { if (ev.target === t) closeSheet(); },
   ktab: (t) => { S.ui.tab = S.ui.tab === t.dataset.k && t.dataset.k !== 'all' ? 'all' : t.dataset.k; render(); },
   'add-cust': () => openSheet({ type: 'cust' }),
   'cust-edit': () => openSheet({ type: 'cust', id: route().id }),
-  'cust-del': () => { const id = S.sheet.id; openSheet({ type: 'confirm', title: L('ग्राहक हटाएँ?', 'Delete customer?'), text: L('ग्राहक और उसका हिसाब "हटाई गई एंट्री" में चला जाएगा, वहाँ से वापस ला सकते हैं।', 'The customer moves to Deleted items; you can restore later.'), yes: L('हटाएँ', 'Delete'), run: async () => { await putCust({ ...cust(id), del: true, delAt: new Date().toISOString() }); go('#/khata'); toast(L('ग्राहक हटाया गया', 'Customer deleted'), async () => { await putCust({ ...cust(id), del: false }); render(); }); } }); },
+  'cust-del': () => { const id = S.sheet.id; openSheet({ type: 'confirm', title: L('ग्राहक हटाएँ?', 'Delete customer?'), text: L('ग्राहक और उसका हिसाब "हटाई गई एंट्री" में चला जाएगा, वहाँ से वापस ला सकते हैं।', 'The customer moves to Deleted items; you can restore later.'), yes: L('हटाएँ', 'Delete'), run: async () => { await putCust({ ...cust(id), del: true, delAt: new Date().toISOString() }); go('#/khata', true); toast(L('ग्राहक हटाया गया', 'Customer deleted'), async () => { await putCust({ ...cust(id), del: false }); render(); }); } }); },
   'entry-open': (t) => openSheet({ type: 'entry', id: t.dataset.id }),
   'entry-del': async () => { const e = S.entries.find((x) => x.id === S.sheet.id); await putEntry({ ...e, del: true, delAt: new Date().toISOString() }); closeSheet(); render(); toast(L('एंट्री हटाई गई', 'Entry deleted'), async () => { await putEntry({ ...e, del: false }); render(); }); },
   undo: async () => { const u = toast.undo; $toast.innerHTML = ''; toast.undo = null; if (u) await u(); },
@@ -467,6 +477,7 @@ const ACT = {
   },
   restore: () => document.getElementById('restore-file').click(),
   'go-trash': () => go('#/trash'),
+  back: (t, ev) => { ev.preventDefault(); if (NAV.length > 1) history.back(); else go(t.getAttribute('href') || homeRoute(), true); },
   'restore-item': async (t) => { if (t.dataset.t === 'c') await putCust({ ...cust(t.dataset.id), del: false }); else await putEntry({ ...S.entries.find((e) => e.id === t.dataset.id), del: false }); render(); toast(L('वापस आ गया', 'Restored')); }
 };
 
@@ -496,11 +507,13 @@ document.getElementById('restore-file').addEventListener('change', async (ev) =>
     toast(L(`${n} चीज़ें वापस आईं`, `${n} items restored`)); go(homeRoute());
   } catch (e) { toast(e.message || L('फ़ाइल नहीं पढ़ पाए', 'Could not read the file')); }
 });
-window.addEventListener('hashchange', () => { if (rec) rec.stop(); render(); });
+window.addEventListener('hashchange', () => { if (rec) rec.stop(); trackNav(); render(); });
+window.addEventListener('popstate', () => { if (S.sheet) hideSheet(); });
 
 (async function start() {
   await load();
   S.pickMode = S.set.mode || 'full';
+  trackNav();
   render();
   if ('serviceWorker' in navigator && location.protocol === 'https:' && window.top === window) navigator.serviceWorker.register('sw.js').catch(() => {});
 })();

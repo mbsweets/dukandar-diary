@@ -1,5 +1,6 @@
 // बोली गई बात से एंट्री: "रमेश को 250 का उधार", "सुनीता ने ढाई सौ जमा किए"।
 // ऑफ़लाइन, बिना AI — सिर्फ़ नियम। शक हो तो खाली छोड़ता है, दुकानदार भर देता है।
+import { skel, skelFirst } from './names.js';
 
 const UNITS = {
   'एक': 1, 'दो': 2, 'तीन': 3, 'चार': 4, 'पाँच': 5, 'पांच': 5, 'छह': 6, 'छः': 6, 'छे': 6, 'सात': 7, 'आठ': 8, 'नौ': 9,
@@ -39,21 +40,27 @@ export function parseAmount(text) {
   return total + cur || null;
 }
 
-/** नाम मिलाना: पूरे नाम, पहले शब्द या शुरुआती अक्षरों से। */
+/** नाम मिलाना: पूरे नाम, पहले शब्द या शुरुआती अक्षरों से — हिंदी ↔ English दोनों तरफ़।
+ *  दो ग्राहक बराबर मिलें तो कोई नहीं चुनता (दुकानदार ख़ुद चुने)। */
 export function matchCustomer(spoken, customers) {
   const s = spoken.trim();
   if (!s) return null;
-  let best = null, score = 0;
+  const sk = skel(s), sf = skelFirst(s);
+  let best = null, score = 0, tie = false;
   for (const c of customers) {
     const n = c.name.trim();
     const first = n.split(/\s+/)[0];
+    const ck = skel(n), cf = skelFirst(n);
     let sc = 0;
     if (s === n) sc = 100;
     else if (s.startsWith(n) || n.startsWith(s)) sc = 80;
+    else if (sk && sk === ck) sc = 78;
+    else if (sk.length >= 2 && (sk.startsWith(ck) || ck.startsWith(sk))) sc = 72;
     else if (s.includes(first) || first === s.split(/\s+/)[0]) sc = 60;
-    if (sc > score) { score = sc; best = c; }
+    else if (sf.length >= 2 && sf === cf) sc = 60;
+    if (sc > score) { score = sc; best = c; tie = false; } else if (sc && sc === score) tie = true;
   }
-  return score >= 60 ? best : null;
+  return score >= 60 && !tie ? best : null;
 }
 
 /**

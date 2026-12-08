@@ -122,3 +122,29 @@ test('बोली से पूरी एंट्री', () => {
   const e = parseSpeech('मोहन को 100 का उधार', cs);
   assert.equal(e.cid, null); assert.equal(e.name, 'मोहन'); assert.equal(e.sure, false);
 });
+
+import { skel, nameMatches } from '../js/names.js';
+import { matchCustomer } from '../js/voice.js';
+
+test('नाम: हिंदी ↔ English एक जैसे', () => {
+  for (const [a, b] of [['रमेश', 'Ramesh'], ['सुनीता', 'Suneeta'], ['सुनीता देवी', 'Sunita Devi'], ['किशन लाल', 'Kishan Lal'], ['संजय', 'Sanjay'], ['सनी', 'Sunny'], ['विजय', 'Vijay'], ['मो. आलम', 'Md Alam'], ['फ़िरोज़', 'Firoz'], ['भरत', 'Bharat']]) {
+    assert.equal(skel(a), skel(b), `${a} ↔ ${b}`);
+  }
+  assert.ok(nameMatches('Ramesh Yadav', 'रमेश'));
+  assert.ok(nameMatches('रमेश यादव', 'rames'));
+  assert.ok(!nameMatches('Suresh', 'रमेश'));
+});
+
+test('बोली: English में लिखा ग्राहक हिंदी बोली से मिले', () => {
+  const cs = [{ id: 'r', name: 'Ramesh Yadav' }, { id: 's', name: 'Sunita' }, { id: 'k', name: 'Kishan Lal' }];
+  assert.equal(matchCustomer('रमेश', cs)?.id, 'r');
+  assert.equal(matchCustomer('रमेश यादव', cs)?.id, 'r');
+  assert.equal(matchCustomer('सुनीता', cs)?.id, 's');
+  assert.equal(matchCustomer('किशन', cs)?.id, 'k');
+  assert.equal(matchCustomer('मोहन', cs), null);
+  const p = parseSpeech('रमेश को 250 का उधार', cs);
+  assert.equal(p.cid, 'r'); assert.ok(p.sure);
+  // दो एक जैसे नाम: अपने-आप नहीं चुनता
+  assert.equal(matchCustomer('रोहित', [{ id: 'a', name: 'Rohit' }, { id: 'b', name: 'Rohit Kumar' }])?.id, 'a');
+  assert.equal(matchCustomer('रमेश', [{ id: 'a', name: 'Ramesh Yadav' }, { id: 'b', name: 'Ramesh Singh' }]), null);
+});
