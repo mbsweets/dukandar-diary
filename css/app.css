@@ -99,3 +99,10 @@ label.lbl{font-size:.9rem;font-weight:700;color:#3D4352;display:block;margin-bot
 .foot-sticky{position:sticky;bottom:0;z-index:5;margin:0 -1.15rem -1.25rem;padding:.7rem 1.15rem calc(.8rem + env(safe-area-inset-bottom));background:linear-gradient(to bottom,rgba(251,248,241,0),var(--paper) 22%);display:flex;flex-direction:column;gap:.55rem}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 @media (prefers-reduced-motion:reduce){.listening{animation:none}}
+.step{display:inline-flex;align-items:center;border:1px solid var(--line-2);border-radius:12px;overflow:hidden;background:var(--card)}
+.step button{width:2.5rem;height:2.5rem;border:0;background:var(--sand);font-size:1.3rem;font-weight:700;color:var(--ink)}
+.step span{min-width:2.6rem;text-align:center;font-family:Baloo,Mukta;font-weight:700}
+.line{display:flex;align-items:center;gap:.6rem;padding:.6rem .8rem;border-bottom:1px solid #F1ECE1}
+.line:last-child{border-bottom:0}
+.sumrow{display:flex;justify-content:space-between;padding:.35rem 0;font-size:.95rem}
+.sumrow b{font-family:Baloo,Mukta}

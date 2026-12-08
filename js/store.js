@@ -2,12 +2,14 @@
 // IndexedDB न मिले (प्राइवेट मोड आदि) तो मेमोरी में चलता है और ऐप बता देता है।
 
 const NAME = 'dukandar-diary';
-const VERSION = 1;
-const STORES = { kv: 'k', customers: 'id', entries: 'id', ops: 'id' };
+const VERSION = 2;
+const STORES = { kv: 'k', customers: 'id', entries: 'id', ops: 'id', items: 'id', bills: 'id', expenses: 'id', days: 'id' };
+export const DATA = ['customers', 'entries', 'items', 'bills', 'expenses', 'days'];
 
 let db = null;
 let mem = null;
 export let persistentOk = false;
+export let blocked = false; // पुराना वर्शन दूसरी टैब में खुला है
 
 export function newId() {
   const r = crypto.getRandomValues(new Uint8Array(6));
@@ -25,8 +27,9 @@ export async function open() {
       };
       r.onsuccess = () => res(r.result);
       r.onerror = () => rej(r.error);
-      r.onblocked = () => rej(new Error('blocked'));
+      r.onblocked = () => { blocked = true; rej(new Error('blocked')); };
     });
+    db.onversionchange = () => { db.close(); location.reload(); };
   } catch (e) {
     db = null;
     mem = Object.fromEntries(Object.keys(STORES).map((s) => [s, new Map()]));
@@ -69,7 +72,7 @@ export const setKV = (k, v) => put('kv', { k, v });
 /** बैकअप: सब कुछ एक JSON में। */
 export async function exportAll() {
   const out = { app: 'dukandar-diary', v: 1, at: new Date().toISOString() };
-  for (const s of ['kv', 'customers', 'entries']) out[s] = await all(s);
+  for (const s of ['kv', ...DATA]) out[s] = await all(s);
   return out;
 }
 
@@ -77,14 +80,14 @@ export async function exportAll() {
 export async function importMerge(data) {
   if (!data || data.app !== 'dukandar-diary') throw new Error('यह दुकानदार डायरी की बैकअप फ़ाइल नहीं है');
   let added = 0;
-  for (const s of ['customers', 'entries']) {
+  for (const s of DATA) {
     const have = new Set((await all(s)).map((x) => x.id));
     for (const r of data[s] || []) if (r && r.id && !have.has(r.id)) { await put(s, r, 'import'); added++; }
   }
   return added;
 }
 
-export async function wipe(stores = ['customers', 'entries']) {
+export async function wipe(stores = DATA) {
   for (const s of stores) {
     if (!db) { mem[s].clear(); continue; }
     await new Promise((res, rej) => { const t = db.transaction(s, 'readwrite'); t.objectStore(s).clear(); t.oncomplete = res; t.onerror = () => rej(t.error); });
