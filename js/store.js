@@ -68,6 +68,11 @@ export async function getKV(k, def = null) {
   return x ? x.v : def;
 }
 export const setKV = (k, v) => put('kv', { k, v });
+/** सिर्फ़ इस फ़ोन की छोटी चीज़ें (सूचना की योजना, दिखाई गई सूचनाएँ) — sync के ops में नहीं जातीं */
+export async function putLocal(k, v) {
+  if (!db) { mem.kv.set(k, { k, v }); return; }
+  await new Promise((res) => { const t = db.transaction('kv', 'readwrite'); t.objectStore('kv').put({ k, v }); t.oncomplete = res; t.onerror = res; t.onabort = res; });
+}
 
 /** बैकअप: सब कुछ एक JSON में। */
 export async function exportAll() {

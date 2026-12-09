@@ -137,3 +137,4 @@ label.lbl{font-size:.9rem;font-weight:700;color:#3D4352;display:block;margin-bot
 .cat-grid span{display:flex;align-items:center;min-height:2.9rem;padding:.35rem .7rem;border:2px solid var(--line);border-radius:12px;background:var(--card);font-weight:600;font-size:.9rem;line-height:1.2;cursor:pointer}
 .cat-grid input:checked+span{border-color:var(--ink);background:#EEF3FA;color:var(--ink)}
 .cat-grid input:focus-visible+span{outline:2px solid var(--gold)}
+.dot-n{position:absolute;top:-.2rem;right:-.2rem;min-width:1.2rem;height:1.2rem;padding:0 .25rem;border-radius:.6rem;background:var(--due);color:#fff;font-size:.72rem;font-weight:800;display:flex;align-items:center;justify-content:center}
