@@ -336,6 +336,65 @@ export async function statementImage(o) {
   return new Promise((res, rej) => out.toBlob((bl) => (bl ? res(bl) : rej(new Error('blob'))), 'image/png'));
 }
 
+// त्योहार के हिसाब से रंग
+const FEST_BG = {
+  holi: ['#E8457A', '#7C3AED', '#FFE08A'], diwali: ['#1B1446', '#4C1D95', '#F4C46B'], chhath: ['#F59E0B', '#C2410C', '#FFF1C2'],
+  eid: ['#1E8A52', '#0F5130', '#F4D27A'], xmas: ['#B91C1C', '#7F1D1D', '#FDE68A'], ny: ['#111827', '#4C1D95', '#F4C46B'],
+  nat: ['#FF9933', '#138808', '#0B3D91'], day: ['#14A3A0', '#1C3D6E', '#FFE08A'], fest: ['#B4410E', '#7A1F1F', '#F4C46B']
+};
+/** रोज़ के स्टेटस: त्योहार/दिवस की बधाई या सुविचार। o = { kind: 'greet'|'quote', title, sub, by, fk, shop, logo, theme, en } */
+export async function statusImage(o) {
+  const H = 1920, [, logo] = await Promise.all([fontsReady(), loadImg(o.logo)]);
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const ctx = cv.getContext('2d'); ctx.textBaseline = 'alphabetic';
+  const T = BILL_THEMES[o.theme] || BILL_THEMES.maroon, [c1, c2, ac] = o.kind === 'greet' ? FEST_BG[o.fk] || FEST_BG.fest : [T.style === 'plain' ? '#2A2A2E' : T.head, T.head2 || '#1D1D1F', '#F4C46B'];
+  const nat = o.kind === 'greet' && o.fk === 'nat', ink = nat ? '#0B3D91' : '#FFFFFF';
+  if (nat) {
+    ctx.fillStyle = '#FFFFFF'; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = grd(ctx, 0, 0, 0, 520, '#FF9933', '#FFC58A'); ctx.fillRect(0, 0, W, 520);
+    ctx.fillStyle = grd(ctx, 0, H - 600, 0, H, '#7FD07F', '#138808'); ctx.fillRect(0, H - 600, W, 600);
+    ctx.strokeStyle = '#0B3D91'; ctx.lineWidth = 6; ctx.beginPath(); ctx.arc(W / 2, 700, 90, 0, Math.PI * 2); ctx.stroke();
+    for (let i = 0; i < 24; i++) { const a = (i * Math.PI) / 12; ctx.beginPath(); ctx.moveTo(W / 2, 700); ctx.lineTo(W / 2 + Math.cos(a) * 90, 700 + Math.sin(a) * 90); ctx.lineWidth = 3; ctx.stroke(); }
+  } else {
+    ctx.fillStyle = grd(ctx, 0, 0, W, H, c1, c2); ctx.fillRect(0, 0, W, H);
+    let seed = 7; const rnd = () => ((seed = (seed * 9301 + 49297) % 233280) / 233280);
+    if (o.fk === 'holi') { for (let i = 0; i < 26; i++) { ctx.globalAlpha = 0.35; ctx.fillStyle = ['#FFE08A', '#22D3EE', '#4ADE80', '#F472B6', '#FB923C'][i % 5]; ctx.beginPath(); ctx.arc(rnd() * W, rnd() * H, 30 + rnd() * 110, 0, Math.PI * 2); ctx.fill(); } }
+    else if (o.fk === 'diwali' || o.fk === 'ny') { for (let i = 0; i < 60; i++) { ctx.globalAlpha = 0.25 + rnd() * 0.5; ctx.fillStyle = ac; ctx.beginPath(); ctx.arc(rnd() * W, rnd() * H * 0.6, 2 + rnd() * 6, 0, Math.PI * 2); ctx.fill(); } }
+    else if (o.fk === 'chhath') { ctx.globalAlpha = 0.9; ctx.fillStyle = grd(ctx, 0, 380, 0, 900, '#FFF1C2', '#FDBA74'); ctx.beginPath(); ctx.arc(W / 2, 640, 230, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 0.25; ctx.fillStyle = '#7C2D12'; for (let i = 0; i < 4; i++) ctx.fillRect(0, 900 + i * 40, W, 14); }
+    else if (o.fk === 'eid') { ctx.globalAlpha = 0.95; ctx.fillStyle = ac; ctx.beginPath(); ctx.arc(W / 2, 620, 170, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = c1; ctx.beginPath(); ctx.arc(W / 2 + 70, 580, 160, 0, Math.PI * 2); ctx.fill(); }
+    else { ctx.globalAlpha = 0.1; ctx.strokeStyle = '#FFFFFF'; for (let r = 80; r < 700; r += 60) { ctx.lineWidth = 10; ctx.beginPath(); ctx.arc(W / 2, 640, r, 0, Math.PI * 2); ctx.stroke(); } }
+    ctx.globalAlpha = 1;
+  }
+  const L = (h, e) => (o.en ? e : h);
+  let y;
+  if (o.kind === 'greet') {
+    font(ctx, 700, 46, true); text(ctx, L('शुभकामनाएँ', 'Best wishes'), W / 2, nat ? 140 : 170, 'center', nat ? '#7A3A00' : ac);
+    y = nat ? 930 : 1000;
+    font(ctx, 800, 118, true); const tl = wrap(ctx, o.title, W - 2 * P).slice(0, 3); if (tl.length > 1) { font(ctx, 800, 96, true); }
+    const tl2 = wrap(ctx, o.title, W - 2 * P).slice(0, 3);
+    ctx.save(); ctx.shadowColor = nat ? 'rgba(0,0,0,.15)' : 'rgba(0,0,0,.35)'; ctx.shadowBlur = 18; ctx.shadowOffsetY = 6;
+    tl2.forEach((l) => { text(ctx, l, W / 2, y, 'center', nat ? '#0B3D91' : ac); y += tl2.length > 1 ? 110 : 130; }); ctx.restore();
+    y += 30; font(ctx, 600, 50); wrap(ctx, o.sub || '', W - 2 * P - 40).slice(0, 5).forEach((l) => { text(ctx, l, W / 2, y, 'center', nat ? '#1F2937' : ink); y += 70; });
+  } else {
+    font(ctx, 800, 300, true); ctx.globalAlpha = 0.35; text(ctx, '“', W / 2, 560, 'center', ac); ctx.globalAlpha = 1;
+    font(ctx, 700, 46, true); text(ctx, L('आज का सुविचार', "Today's thought"), W / 2, 230, 'center', ac);
+    font(ctx, 700, 66); const ql = wrap(ctx, o.title, W - 2 * P - 60).slice(0, 8), lh = 92;
+    y = Math.max(620, Math.round(1050 - (ql.length * lh) / 2));
+    ql.forEach((l) => { text(ctx, l, W / 2, y, 'center', '#FFFFFF'); y += lh; });
+    if (o.by) { y += 20; font(ctx, 600, 42); text(ctx, '— ' + o.by, W / 2, y, 'center', ac); }
+  }
+  // नीचे दुकान की पहचान
+  const fy = H - 330; ctx.fillStyle = nat ? 'rgba(255,255,255,.92)' : 'rgba(0,0,0,.28)'; round(ctx, P, fy, W - 2 * P, 250, 36, ctx.fillStyle);
+  let tx = W / 2, al = 'center';
+  if (logo) { const s = 170, k = Math.min(s / logo.width, s / logo.height); ctx.drawImage(logo, P + 40 + (s - logo.width * k) / 2, fy + 40 + (s - logo.height * k) / 2, logo.width * k, logo.height * k); tx = P + 40 + s + 36; al = 'left'; }
+  const tw = W - P - 40 - (al === 'left' ? tx : P + 40);
+  font(ctx, 800, 56, true); text(ctx, fit(ctx, o.shop.name, al === 'left' ? tw : W - 2 * P - 80), tx, fy + 105, al, nat ? '#0B3D91' : '#FFFFFF');
+  font(ctx, 600, 36); text(ctx, fit(ctx, [o.shop.phone ? '📞 ' + o.shop.phone : '', o.shop.addr || ''].filter(Boolean).join(' · ') || L('आपकी अपनी दुकान', 'Your neighbourhood shop'), al === 'left' ? tw : W - 2 * P - 80), tx, fy + 165, al, nat ? '#374151' : 'rgba(255,255,255,.9)');
+  font(ctx, 400, 24); text(ctx, L('दुकानदार डायरी ऐप से बना', 'Made with Dukandar Diary'), W / 2, H - 40, 'center', nat ? '#0F5D0F' : 'rgba(255,255,255,.6)');
+  return new Promise((res, rej) => cv.toBlob((bl) => (bl ? res(bl) : rej(new Error('blob'))), 'image/png'));
+}
+const grd = (ctx, x0, y0, x1, y1, a, b) => { const g = ctx.createLinearGradient(x0, y0, x1, y1); g.addColorStop(0, a); g.addColorStop(1, b); return g; };
+
 /** WhatsApp स्टेटस पोस्टर (1080×1920): रेट लिस्ट या ऑफ़र। o = { kind: 'rate'|'offer', title, lines: [{ name, price }], sub, valid, shop, logo, theme, en } */
 export async function posterImage(o) {
   const T = BILL_THEMES[o.theme] || BILL_THEMES.maroon, L = (h, e) => (o.en ? e : h), H = 1920;

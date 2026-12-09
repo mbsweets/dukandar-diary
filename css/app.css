@@ -145,3 +145,6 @@ label.lbl{font-size:.9rem;font-weight:700;color:#3D4352;display:block;margin-bot
 .qty-in:disabled{background:var(--sand-2);color:var(--muted)}
 #print{display:none}
 @media print{body>*:not(#print){display:none!important}#print{display:block!important}@page{margin:2mm}}
+.icon-chip{padding:.15rem .35rem;min-height:2.6rem}
+.icon-chip canvas{width:2rem;height:2rem;display:block}
+.icon-chip.on{background:#EEF3FA;border-color:var(--ink)}

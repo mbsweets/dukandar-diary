@@ -10,6 +10,7 @@ import { nameMatches } from './names.js';
 import { billTotal, lineAmt, dayKey, addDays, dayCash, topItems, billText, parseBillSpeech, dayIndex, UNIT_LIST, perOf, stepOf, startQty, rateTxt, upperBal, stockOf, isLow, profitOf } from './shop.js';
 import { oTotal, oPaid, oDue, oState, nextDay, buckets, orderText, timeTxt, supBal, CATS, catOf, unitsFor, buyLines, buyNote } from './orders.js';
 import { remindersFor, dueNow, remCfg } from './remind.js';
+import { drawLogo2, drawIcon, variants, ICON_FOR } from './logogen.js';
 import { BILL_THEMES, LOGO_COLORS, LOGO_DESIGNS, defaultLetters, drawLogo, fontsReady, logoFromFile, signFromFile, trimCanvas, billImage, statementImage, posterImage, shareFile } from './brand.js';
 
 const VERSION = '0.9.0';
@@ -504,18 +505,32 @@ function cashFields(g) {
   <div class="sub" style="margin-top:.3rem">${L('दिन बंद करते समय जो पैसा ऊपर रखेंगे, वो इसमें अपने-आप जुड़ता जाएगा।', 'Money you move up at day close is added here automatically.')}</div></div>`;
 }
 
-const LG = { design: 'circle', color: 'maroon', text: '' };
+// लोगो मेकर v2: पूरा नाम, छोटी लाइन, कैटेगरी का निशान, 10/15/20 विकल्प, 3D डिज़ाइन
+const TAGS = { sweets: 'शुद्ध देसी घी की मिठाई', kirana: 'हर ज़रूरत का सामान', restaurant: 'स्वाद जो याद रहे', dairy: 'शुद्ध दूध, दही, पनीर', bakery: 'ताज़ा केक और बेकरी', veg: 'ताज़ी सब्ज़ी और फल', medical: 'आपकी सेहत, हमारी ज़िम्मेदारी', cloth: 'नए फ़ैशन के कपड़े', hardware: 'मज़बूत सामान, सही दाम', mobile: 'मोबाइल और रिपेयर', dist: 'समय पर सप्लाई' };
+const ICONS = ['shop', 'sweets', 'basket', 'milk', 'cake', 'plate', 'leaf', 'cross', 'shirt', 'wrench', 'phone', 'truck'];
+const LG = { name: '', tag: '', icon: '', n: 20, page: 0, sel: 0, init: false };
+function lgOpts() { return variants({ name: LG.name || shopName(), tag: LG.tag, icon: LG.icon, letters: defaultLetters(LG.name || shopName()) }, LG.page, LG.n); }
 function vLogo() {
-  if (!LG.text) { const c = S.brand.logoCfg; Object.assign(LG, c || {}, { text: (c && c.text) || defaultLetters(shopName()) }); }
-  return `<main class="screen no-tabs" style="gap:.8rem"><div class="row"><a class="icon-btn plain" data-act="back" href="#/brand" aria-label="${L('वापस', 'Back')}">${ic('back', 24)}</a><h1 class="h1">${L('लोगो बनाएँ', 'Make a logo')}</h1></div>
-  <div style="display:flex;justify-content:center"><canvas data-logo="big" width="512" height="512" style="width:11rem;height:11rem"></canvas></div>
-  <div><label class="lbl" for="lt">${L('लोगो के अक्षर', 'Letters')}</label><div class="field"><input id="lt" data-in="lt" maxlength="6" value="${esc(LG.text)}"></div></div>
-  <div><div class="lbl">${L('रंग', 'Colour')}</div><div class="chips">${Object.entries(LOGO_COLORS).map(([k, c]) => `<button class="color-dot ${LG.color === k ? 'on' : ''}" data-act="lg-col" data-k="${k}" style="background:${c[0]}" aria-label="${k}" aria-pressed="${LG.color === k}"></button>`).join('')}</div></div>
-  <div><div class="lbl">${L('डिज़ाइन', 'Design')}</div><div class="logo-grid">${LOGO_DESIGNS.map((d) => `<button class="${LG.design === d ? 'on' : ''}" data-act="lg-design" data-k="${d}" aria-pressed="${LG.design === d}"><canvas data-logo="${d}" width="192" height="192"></canvas></button>`).join('')}</div></div>
-  <button class="btn primary block" data-act="lg-save">${L('यह लोगो लगाएँ', 'Use this logo')}</button></main>`;
+  if (!LG.init) { const c = S.brand.logoCfg; Object.assign(LG, { name: (c && c.name) || shopName().replace(/\s*\((डेमो|demo)\)\s*$/i, ''), tag: c && c.tag !== undefined ? c.tag : TAGS[S.set.cat] || '', icon: (c && c.icon) || ICON_FOR[S.set.cat] || 'shop', init: true }); }
+  const opts = lgOpts();
+  return `<main class="screen no-tabs" style="gap:.7rem;padding-bottom:6rem"><div class="row"><a class="icon-btn plain" data-act="back" href="#/brand" aria-label="${L('वापस', 'Back')}">${ic('back', 24)}</a><h1 class="h1">${L('लोगो बनाएँ', 'Make a logo')}</h1></div>
+  <div><label class="lbl" for="lgn">${L('दुकान का पूरा नाम', 'Full shop name')}</label><div class="field"><input id="lgn" data-in="lgn" maxlength="40" value="${esc(LG.name)}"></div></div>
+  <div><label class="lbl" for="lgt">${L('नीचे छोटी लाइन (ज़रूरी नहीं)', 'Small line below (optional)')}</label><div class="field"><input id="lgt" data-in="lgt" maxlength="30" value="${esc(LG.tag)}" placeholder="${L('जैसे: Since 2010', 'e.g. Since 2010')}"></div></div>
+  <div><div class="lbl">${L('निशान', 'Symbol')}</div><div class="chips">${ICONS.map((k) => `<button class="chip icon-chip ${LG.icon === k ? 'on' : ''}" data-act="lg-icon" data-k="${k}" aria-label="${k}" aria-pressed="${LG.icon === k}"><canvas data-ico="${k}" width="64" height="64"></canvas></button>`).join('')}</div></div>
+  <div class="row between"><span class="lbl" style="margin:0">${L('कितने लोगो', 'How many')}</span><div class="seg three" style="width:11rem">${[10, 15, 20].map((n) => `<button class="${LG.n === n ? 'on' : ''}" data-act="lg-n" data-k="${n}">${n}</button>`).join('')}</div></div>
+  <div class="logo-grid">${opts.map((v, i) => `<button class="${LG.sel === i ? 'on' : ''}" data-act="lg-pick" data-i="${i}" aria-pressed="${LG.sel === i}" aria-label="${L('लोगो', 'Logo')} ${i + 1}"><canvas data-lg="${i}" width="240" height="240"></canvas></button>`).join('')}</div>
+  <button class="btn block" data-act="lg-more">${ic('spark', 20)} ${L('और नए डिज़ाइन', 'More new designs')}</button>
+  <p class="sub" style="margin:0;text-align:center">${L('फ़ोटो वाला AI लोगो — सर्वर जुड़ने के बाद।', 'AI photo logos — after the server is connected.')}</p>
+  <div class="foot-sticky" style="position:fixed;left:0;right:0;bottom:0;padding:.7rem 1rem calc(.7rem + env(safe-area-inset-bottom));background:var(--paper);border-top:1px solid var(--line)"><button class="btn primary block" data-act="lg-save">${L('चुना हुआ लोगो लगाएँ', 'Use selected logo')}</button></div></main>`;
 }
-function drawLogos() {
-  fontsReady().then(() => $app.querySelectorAll('canvas[data-logo]').forEach((cv) => { const d = cv.dataset.logo; drawLogo(cv, { ...LG, design: d === 'big' ? LG.design : d }); }));
+let LGT = 0;
+function drawLogos(delay = 0) {
+  clearTimeout(LGT);
+  LGT = setTimeout(() => fontsReady().then(() => {
+    const opts = lgOpts();
+    $app.querySelectorAll('canvas[data-lg]').forEach((cv) => drawLogo2(cv, opts[Number(cv.dataset.lg)]));
+    $app.querySelectorAll('canvas[data-ico]').forEach((cv) => { const x = cv.getContext('2d'); x.clearRect(0, 0, 64, 64); drawIcon(x, cv.dataset.ico, 32, 32, 46, '#1C3D6E', '#FFFFFF'); });
+  }), delay);
 }
 
 // ---------- बिल की फ़ोटो ----------
@@ -1630,12 +1645,14 @@ const ACT = {
   'welcome-done': async () => { S.set.welcome = 1; await saveSet(); go(homeRoute(), true); toast(L('सब तैयार! अब पहला बिल बनाएँ', 'All set! Make your first bill')); },
   'welcome-hide': async () => { S.set.welcome = 1; await saveSet(); render(); },
   'cash-open': () => openSheet({ type: 'cashstart' }),
-  'lg-col': (t) => { LG.color = t.dataset.k; render(); },
-  'lg-design': (t) => { LG.design = t.dataset.k; render(); },
+  'lg-icon': (t) => { LG.icon = t.dataset.k; render(); },
+  'lg-n': (t) => { LG.n = Number(t.dataset.k); LG.sel = Math.min(LG.sel, LG.n - 1); render(); },
+  'lg-pick': (t) => { LG.sel = Number(t.dataset.i); $app.querySelectorAll('[data-act="lg-pick"]').forEach((b) => { const on = b === t; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }); },
+  'lg-more': () => { LG.page++; LG.sel = 0; render(); },
   'lg-save': async () => {
-    if (!LG.text.trim()) { toast(L('लोगो के अक्षर लिखें', 'Type the letters')); return; }
-    const cv = document.createElement('canvas'); cv.width = cv.height = 384; await fontsReady(); drawLogo(cv, LG);
-    S.brand.logo = cv.toDataURL('image/png'); S.brand.logoCfg = { ...LG }; await saveBrand();
+    if (!(LG.name || '').trim()) { toast(L('दुकान का नाम लिखें', 'Type the shop name')); return; }
+    const v = lgOpts()[LG.sel] || lgOpts()[0], cv = document.createElement('canvas'); cv.width = cv.height = 512; await fontsReady(); drawLogo2(cv, v);
+    S.brand.logo = cv.toDataURL('image/png'); S.brand.logoCfg = { name: LG.name, tag: LG.tag, icon: LG.icon, layout: v.layout, pal: v.pal }; await saveBrand();
     toast(L('लोगो लग गया ✓', 'Logo set ✓'));
     if (NAV.length > 1) history.back(); else go('#/brand', true);
   },
@@ -1829,7 +1846,8 @@ document.addEventListener('input', (ev) => {
   if (k === 'ps') S.poster.sub = ev.target.value;
   if (k === 'pv') S.poster.valid = ev.target.value;
   if (k === 'bdisc') keep(S.bill, 'disc');
-  if (k === 'lt') { LG.text = ev.target.value.trim(); drawLogos(); }
+  if (k === 'lgn') { LG.name = ev.target.value; drawLogos(250); }
+  if (k === 'lgt') { LG.tag = ev.target.value; drawLogos(250); }
   if (k === 'unit') { const lb = $sheet.querySelector('[data-ratelbl]'); if (lb) lb.textContent = rateLbl(ev.target.value); }
   if (k === 'bcq') keep(C(), 'cq');
   if (k === 'iq') keep(S.ui, 'iq');

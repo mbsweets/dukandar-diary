@@ -1,0 +1,10 @@
+<!doctype html><html lang="hi"><head><meta charset="utf-8"><link rel="stylesheet" href="../css/app.css">
+<style>body{background:#eee;margin:0;padding:8px}#g{display:grid;grid-template-columns:repeat(5,180px);gap:8px}canvas{width:180px;height:180px;background:#fff;border-radius:10px}</style></head>
+<body><div id="g"></div><script type="module">
+import { drawLogo2, variants } from '../js/logogen.js';
+const q = new URLSearchParams(location.search);
+const o = { name: q.get('n') || 'माँ भगवती मिष्ठान भंडार', tag: q.get('t') || 'शुद्ध देसी घी की मिठाई', icon: q.get('i') || 'sweets', letters: q.get('l') || '' };
+await Promise.all(['800 40px Baloo', '700 40px Baloo', '600 20px Mukta'].map((f) => document.fonts.load(f, 'अA')));
+for (const v of variants(o, Number(q.get('p') || 0), 20)) { const c = document.createElement('canvas'); c.width = c.height = 360; drawLogo2(c, v); document.getElementById('g').appendChild(c); }
+document.body.dataset.done = 1;
+</script></body></html>
