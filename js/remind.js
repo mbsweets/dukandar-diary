@@ -1,6 +1,6 @@
 // याद / सूचनाएँ: किस दिन, कितने बजे, क्या याद दिलाना है। सिर्फ़ शुद्ध फ़ंक्शन — फ़ोन की घंटी app.js और sw.js में।
 import { fmt } from './money.js';
-import { dayKey, addDays, dayCash } from './shop.js';
+import { dayKey, addDays, dayCash, stockOf, isLow } from './shop.js';
 import { buckets, nextDay, itemDay, oDue, supBal, catOf, timeTxt } from './orders.js';
 import { summary } from './ledger.js';
 import { rowEmpty, collectList } from './dist.js';
@@ -14,6 +14,7 @@ export const remDefaults = (cat) => ({
   sup: { on: true, t: '10:00' },
   udhar: { on: true, t: '10:00', day: 0 },
   backup: { on: true, t: '21:00', day: 0 },
+  stock: { on: true, t: '09:30' },
   dorder: { on: true, t: '14:00' }, dsend: { on: true, t: '16:00' }, dlv: { on: true, t: '06:30' }, collect: { on: true, t: '19:00' }
 });
 export const remCfg = (set) => { const d = remDefaults(set.cat), r = set.rem || {}; for (const k in d) d[k] = { ...d[k], ...(r[k] || {}) }; return d; };
@@ -34,6 +35,10 @@ export function remindersFor(D, st, now = Date.now()) {
   if (full && cfg.galla.on) {
     const g = dayCash(D, st);
     if (!g.closed) add('galla', D, cfg.galla.t, 'दिन बंद करें — गल्ला मिलाएँ', `आज की बिक्री ${fmt(g.sales)} · गल्ले में होना चाहिए ${fmt(g.expected)}`, '#/galla');
+  }
+  if (full && cfg.stock.on) {
+    const low = (st.items || []).filter((i) => !i.del && isLow(i, stockOf(i, st.bills || [], st.orders || [])));
+    if (low.length) add('stock', D, cfg.stock.t, `कम स्टॉक: ${low.length} सामान`, low.slice(0, 6).map((i) => `• ${i.name}: ${stockOf(i, st.bills || [], st.orders || [])} ${i.unit || ''}`).join('\n'), '#/stock');
   }
   if (full && cfg.orders.on) {
     const b = buckets(live, D), list = [...b.missed, ...b.today, ...b.tomorrow, ...b.later.filter((o) => nextDay(o) === addDays(D, 2))];

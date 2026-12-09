@@ -160,3 +160,30 @@ export function parseBillSpeech(text, items) {
     return { item: item || null, name, qty: q };
   }).filter(Boolean);
 }
+
+// ---------- स्टॉक ----------
+// item.stk = { base, at }  — आख़िरी बार गिना हुआ स्टॉक; item.ins = [{ at, qty, note }] — माल आया; item.low = कम स्टॉक की सीमा; item.cost = ख़रीद दाम (पैसे, rate जैसा ही)
+/** अभी कितना स्टॉक: गिना हुआ + उसके बाद आया − बिल में बिका − ऑर्डर में दिया */
+export function stockOf(item, bills = [], orders = []) {
+  if (!item.stk) return null;
+  const from = item.stk.at;
+  let q = item.stk.base;
+  for (const x of item.ins || []) if (x.at >= from) q += x.qty;
+  for (const b of bills) if (!b.del && b.at >= from) for (const l of b.lines) if (l.iid === item.id) q -= Number(l.qty);
+  for (const o of orders) if (!o.del && !o.cancel) for (const l of o.items) if (l.iid === item.id && l.done && (l.doneAt || '') >= from) q -= Number(l.qty);
+  return Math.round(q * 1000) / 1000;
+}
+export const isLow = (item, q) => q !== null && (q <= 0 || (item.low > 0 && q <= item.low));
+/** बिलों से अनुमानित मुनाफ़ा (जिन सामान का ख़रीद दाम पता है) */
+export function profitOf(bills, items, inRange = () => true) {
+  const cost = new Map(items.filter((i) => i.cost > 0).map((i) => [i.id, i]));
+  let profit = 0, covered = 0, sales = 0;
+  for (const b of bills) {
+    if (b.del || !inRange(b)) continue;
+    let bs = 0, bc = 0;
+    for (const l of b.lines) { const amt = lineAmt(l); bs += amt; const it = cost.get(l.iid); if (!it) continue; bc += amt; profit += amt - Math.round((Number(l.qty) * it.cost) / (l.per || 1)); }
+    if (b.disc && bs) profit -= Math.round((b.disc * bc) / bs); // छूट का हिस्सा
+    sales += bs; covered += bc;
+  }
+  return { profit, covered, sales };
+}
