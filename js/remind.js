@@ -3,6 +3,7 @@ import { fmt } from './money.js';
 import { dayKey, addDays, dayCash } from './shop.js';
 import { buckets, nextDay, itemDay, oDue, supBal, catOf, timeTxt } from './orders.js';
 import { summary } from './ledger.js';
+import { rowEmpty, collectList } from './dist.js';
 
 const PREP_CATS = ['sweets', 'dairy', 'bakery', 'restaurant'];
 /** शुरुआती सेटिंग — दुकानदार "और → सूचनाएँ" में बदल सकता है */
@@ -12,7 +13,8 @@ export const remDefaults = (cat) => ({
   prep: { on: true, t: '10:00', days: PREP_CATS.includes(cat) ? 2 : 1 },
   sup: { on: true, t: '10:00' },
   udhar: { on: true, t: '10:00', day: 0 },
-  backup: { on: true, t: '21:00', day: 0 }
+  backup: { on: true, t: '21:00', day: 0 },
+  dorder: { on: true, t: '14:00' }, dsend: { on: true, t: '16:00' }, dlv: { on: true, t: '06:30' }, collect: { on: true, t: '19:00' }
 });
 export const remCfg = (set) => { const d = remDefaults(set.cat), r = set.rem || {}; for (const k in d) d[k] = { ...d[k], ...(r[k] || {}) }; return d; };
 
@@ -25,7 +27,7 @@ const qty = (q) => (Number.isInteger(q) ? q : Math.round(q * 1000) / 1000);
  * st = { set, customers, entries, bills, expenses, days, orders, suppliers, stx }
  */
 export function remindersFor(D, st, now = Date.now()) {
-  const cfg = remCfg(st.set), out = [], full = st.set.mode !== 'udhar', cust = (id) => (st.customers || []).find((c) => c.id === id);
+  const cfg = remCfg(st.set), out = [], full = st.set.mode === 'full' || !st.set.mode, cust = (id) => (st.customers || []).find((c) => c.id === id);
   const add = (kind, id, t, title, body, url) => out.push({ id: `${kind}:${id}`, kind, at: at(D, t), title, body, url });
   const live = (st.orders || []).filter((o) => !o.del && !o.cancel);
 
@@ -61,6 +63,14 @@ export function remindersFor(D, st, now = Date.now()) {
       const dd = due.map((t) => t.dueDay).sort()[0];
       add('sup', `${s.id}:${D}`, cfg.sup.t, `सप्लायर को भुगतान: ${s.name}`, `देना बाकी ${fmt(bal)} · ${dd < D ? 'तारीख़ निकल गई (' + dd.split('-').reverse().slice(0, 2).join('/') + ')' : rel(dd, D) + ' तक देना है'}`, `#/s/${s.id}`);
     }
+  }
+  if (st.set.mode === 'dist') {
+    const tm = addDays(D, 1), shops = (st.customers || []).filter((c) => !c.del), rows = st.drows || [];
+    const has = (day, cid) => !rowEmpty(rows.find((r) => r.day === day && r.cid === cid));
+    if (cfg.dorder.on && shops.length) { const n = shops.filter((x) => has(tm, x.id)).length; if (n < shops.length) add('dorder', D, cfg.dorder.t, 'ऑर्डर लेने का समय (कल के लिए)', `${n}/${shops.length} दुकानों का ऑर्डर भरा`, '#/dorder'); }
+    if (cfg.dsend.on) for (const c of st.set.cos || []) if (!(st.set.dsent || {})[tm + '|' + c.id] && rows.some((r) => r.day === tm && !rowEmpty(r))) add('dsend', `${c.id}:${D}`, cfg.dsend.t, `${c.name} को ऑर्डर भेजें`, 'कल की डिलीवरी का कुल ऑर्डर तैयार है', '#/dorder');
+    if (cfg.dlv.on) { const n = rows.filter((r) => r.day === D && !rowEmpty(r) && !r.dlv).length; if (n) add('dlv', D, cfg.dlv.t, `आज की डिलीवरी: ${n} दुकानें`, 'रूट के हिसाब से लिस्ट तैयार है', '#/deliver'); }
+    if (cfg.collect.on) { const c = collectList(shops, st.entries || [], at(D, cfg.collect.t)); if (c.length) add('collect', D, cfg.collect.t, `वसूली: ${c.length} दुकानें`, `कुल ${fmt(c.reduce((t, x) => t + x.bal, 0))} बाकी — रोज़/हफ़्ता/महीना के हिसाब से`, '#/collect'); }
   }
   const dow = new Date(at(D, '12:00')).getDay();
   if (cfg.udhar.on && dow === Number(cfg.udhar.day)) {

@@ -140,3 +140,6 @@ label.lbl{font-size:.9rem;font-weight:700;color:#3D4352;display:block;margin-bot
 .dot-n{position:absolute;top:-.2rem;right:-.2rem;min-width:1.2rem;height:1.2rem;padding:0 .25rem;border-radius:.6rem;background:var(--due);color:#fff;font-size:.72rem;font-weight:800;display:flex;align-items:center;justify-content:center}
 .qr-big{width:min(78vw,18rem);margin:0 auto;background:#fff;border-radius:16px;padding:.4rem;border:1px solid var(--line-2)}
 .qr-big svg{display:block;width:100%;height:auto}
+.qty-in{width:4.6rem;height:2.6rem;border:1.5px solid var(--line-2);border-radius:10px;text-align:center;font-family:Baloo,Mukta;font-weight:700;font-size:1.1rem;background:#fff;color:var(--text);flex:none}
+.qty-in:focus{outline:none;border-color:var(--ink);box-shadow:0 0 0 2px #DCE5F2}
+.qty-in:disabled{background:var(--sand-2);color:var(--muted)}
