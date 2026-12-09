@@ -22,7 +22,7 @@ import { drawLogo2, drawIcon, variants, ICON_FOR } from './logogen.js';
 import { BILL_THEMES, LOGO_COLORS, LOGO_DESIGNS, defaultLetters, drawLogo, fontsReady, logoFromFile, signFromFile, trimCanvas, billImage, statementImage, posterImage, statusImage, shareFile } from './brand.js';
 import { festOn, upcoming, greetFor, QUOTES, quoteIndex } from './days.js';
 
-const VERSION = '1.2.1';
+const VERSION = '1.2.2';
 const DEF = { lang: 'hi', mode: 'full', shop: { name: '', owner: '', phone: '', vpa: '', addr: '', fssai: '' }, large: false, demo: false, onboarded: false, wa: true, billTheme: 'maroon', welcome: 0, cash: null, cat: '' };
 const S = { brand: { logo: '', sign: '', logoCfg: null }, set: structuredClone(DEF), customers: [], entries: [], items: [], bills: [], expenses: [], days: [], orders: [], suppliers: [], stx: [], drows: [], ui: { q: '', tab: 'all' }, entry: null, bill: null, galla: {}, sheet: null, pickMode: 'full' };
 const $app = document.getElementById('app');
@@ -464,7 +464,7 @@ function vGalla(r) {
   const X2 = X.filter((x) => x.kind === 'shop' || x.kind === 'home' || !x.kind), UP = X.filter((x) => x.kind === 'up-in' || x.kind === 'up-out');
   return `<main class="screen"><h1 class="h1">${L('गल्ला', 'Cash drawer')}</h1>${dayNav('#/galla', key)}
   ${g.noBase ? `<div class="card gold"><b>${L('पहले एक बार अभी का पैसा लिखें', 'First, enter your cash in hand once')}</b><p style="margin:.3rem 0 .6rem;font-size:.92rem">${L('गल्ला गिनकर लिखें — तभी रोज़ का हिसाब बराबर मिलेगा।', 'Count the drawer and enter it, so the daily total matches.')}</p><button class="btn primary block" data-act="cash-open">${L('गल्ले का पैसा लिखें', 'Enter cash in hand')}</button></div>` : ''}
-  <div class="card"><div class="sumrow" style="align-items:center"><span>${L('सुबह गल्ले में', 'Opening cash')}</span><button class="btn small" data-act="open-edit">${fmt(g.opening)} ✎</button></div>
+  <div class="card"><div class="sumrow" style="align-items:center"><span>${L('सुबह गल्ले में', 'Opening cash')}</span><button class="btn small" data-act="open-edit">${g.noBase ? L('— लिखें', '— set') : fmt(g.opening)} ✎</button></div>
   ${row('+ ' + L('नकद बिक्री', 'Cash sales'), fmt(g.cashSales), 'got')}${row('+ ' + L('उधार वसूली (नकद)', 'Credit collected (cash)'), fmt(g.cashCollect), 'got')}${g.cashOrder ? row('+ ' + L('ऑर्डर का पैसा (नकद)', 'Order payments (cash)'), fmt(g.cashOrder), 'got') : ''}
   ${row('− ' + L('दुकान के खर्च', 'Shop expenses'), fmt(g.shopExp), 'due')}${row('− ' + L('घर के लिए निकाला', 'Taken for home'), fmt(g.homeExp), 'due')}${g.supCash ? row('− ' + L('सप्लायर को दिया', 'Paid to suppliers'), fmt(g.supCash), 'due') : ''}
   <div style="height:1px;background:var(--line-2);margin:.4rem 0"></div>
