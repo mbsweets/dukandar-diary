@@ -99,7 +99,7 @@ export function mbToDD(st, { today, milk = MB_MILK, now = new Date().toISOString
     const c = idOf.get('c:' + o.customerId) || custFor('oc-' + o.id, 'ग्राहक', '');
     const items = arr(o.items).map((l) => { const u = mapUnit(l.unit, P(l.rate)); return { iid: itemId.get(l.iid) || null, name: String(l.name || '').slice(0, 60), unit: u.unit, rate: u.rate, per: u.per, qty: Number(l.qty) || 0, ...(l.date ? { date: l.date } : {}), ...(l.delivered ? { done: true, doneAt: dayAt(l.deliveredAt) || now } : {}) }; });
     if (o.cpn && Number(o.cpn.amt) > 0) items.push({ iid: null, name: 'कूपन छूट', unit: '', rate: -P(o.cpn.amt), per: 1, qty: 1, done: true });
-    const pays = arr(o.payments).map((p) => ({ id: 'mb-' + (p.id || Math.random().toString(36).slice(2)), at: dayAt(p.date) || now, amt: P(p.amount), mode: /उधार|khata/i.test(String(p.note || '')) ? 'khata' : p.m === 'u' ? 'upi' : 'cash', note: String(p.note || '').slice(0, 60) }));
+    const pays = arr(o.payments).map((p) => ({ id: 'mb-' + (p.id || Math.random().toString(36).slice(2)), at: dayAt(p.date) || now, amt: P(p.amount), mode: /उधार|khata/i.test(String(p.note || '')) ? 'khata' : p.m === 'u' ? 'upi' : p.g === 'up' ? 'up' : 'cash', ...(p.m !== 'u' && p.g === 'k' ? { k: 1 } : {}), note: String(p.note || '').slice(0, 60) }));
     const when = String(o.date || ''), day = /^\d{4}-\d{2}-\d{2}/.test(when) ? when.slice(0, 10) : (msAt(o.createdAt) || now).slice(0, 10);
     const dd = { id: 'mb-' + o.id, no: Number(o.no) || 0, cid: c.id, at: msAt(o.createdAt) || dayAt(day) || now, day, time: /T\d{2}:\d{2}/.test(when) ? when.slice(11, 16) : '', note: String(o.notes || '').slice(0, 200), items, pays, src: 'mb', ...(o.cancelled ? { cancel: true, cancelAt: now } : {}) };
     out.orders.push(dd);

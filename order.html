@@ -91,7 +91,7 @@ async function load() {
 }
 function fail(t) { $('hd').innerHTML = '<h1>ऑनलाइन ऑर्डर</h1>'; $('m').innerHTML = '<div class="empty">' + esc(t) + '</div>' + foot(); }
 const foot = () => '<p class="foot">अपनी दुकान के लिए मुफ़्त ऐप — <a href="./" target="_blank" rel="noopener">दुकानदार डायरी</a></p>';
-const lines = () => SHOP.items.filter((it) => CART[it.n] > 0).map((it) => ({ it, q: CART[it.n] }));
+const lines = () => SHOP.items.filter((it) => CART[it.n] > 0 && it.x !== dk(0)).map((it) => ({ it, q: CART[it.n] }));
 const total = () => lines().reduce((s, x) => s + amt(x.it, x.q), 0);
 
 function head() {
@@ -123,6 +123,7 @@ function draw() {
     const msg = `नमस्ते, मैंने ऑनलाइन ऑर्डर भेजा है — नं. ${DONE.no}, कुल ${rs(DONE.total)}। नाम: ${F.name}`;
     m.innerHTML = `<div class="ok"><div class="big">✓ ऑर्डर भेज दिया</div><p style="font-size:1.1rem">ऑर्डर नं. <b>${esc(DONE.no)}</b> · कुल <b>${rs(DONE.total)}</b></p>
       <p class="muted">दुकान आपको फ़ोन या WhatsApp पर पुष्टि करेगी।</p>
+      ${SHOP.vpa && DONE.total > 0 ? (() => { const u = 'upi://pay?pa=' + encodeURIComponent(SHOP.vpa) + '&pn=' + encodeURIComponent(String(SHOP.name || '').replace(/[^\x20-\x7E]/g, '').trim() || 'Shop') + '&am=' + (Math.round(DONE.total) / 100).toFixed(2) + '&cu=INR&tn=' + encodeURIComponent('Order ' + DONE.no); setTimeout(() => import('./js/qr.js').then((q) => { const b = document.getElementById('upiqr'); if (b) b.innerHTML = q.qrSvg(u); }).catch(() => {}), 0); return `<div class="note" style="text-align:center;margin-top:.8rem"><b>📱 चाहें तो अभी UPI से पैसे भेज दें (ज़रूरी नहीं)</b><div id="upiqr" style="width:180px;margin:.6rem auto;background:#fff;padding:6px;border-radius:8px"></div><a class="btn" href="${esc(u)}" style="margin-top:.2rem">UPI ऐप से ${rs(DONE.total)} भेजें</a><p class="muted" style="font-size:.85rem;margin:.4rem 0 0">भेजने के बाद WhatsApp पर दुकान को बता दें।</p></div>`; })() : ''}
       ${SHOP.phone ? `<a class="btn wa" href="https://wa.me/91${esc(SHOP.phone)}?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener" style="margin-top:1rem">WhatsApp पर दुकान को बताएँ</a>` : ''}
       ${DONE.t ? `<a class="btn plain" style="margin-top:.6rem" href="?s=${CODE}&t=${encodeURIComponent(DONE.t)}&k=${encodeURIComponent(DONE.k)}">📦 ऑर्डर की हालत देखें</a>` : ''}
       <button class="btn plain" style="margin-top:.6rem" onclick="CART={};STAGE='list';draw()">और ऑर्डर करें</button></div>` + foot();
@@ -133,8 +134,8 @@ function draw() {
     let g = null, html = '';
     for (const it of list) {
       if (it.g && it.g !== g) { g = it.g; html += `<div class="grp">${esc(g)}</div>`; }
-      const c = CART[it.n] || 0;
-      html += `<div class="it"><div class="n"><b>${esc(it.n)}</b><span>${rs(it.r)} / ${esc(per(it))}</span></div>${c > 0
+      const c = CART[it.n] || 0, gone = it.x === dk(0);
+      html += `<div class="it"><div class="n"><b>${esc(it.n)}</b><span>${rs(it.r)} / ${esc(per(it))}</span></div>${gone ? '<span class="muted" style="font-weight:700">🚫 आज ख़त्म</span>' : c > 0
         ? `<div class="step"><button data-d="-1" data-n="${esc(it.n)}" aria-label="कम करें">−</button><span>${qn(c)}${it.u && it.u !== 'पीस' ? ' ' + esc(it.u) : ''}</span><button data-d="1" data-n="${esc(it.n)}" aria-label="बढ़ाएँ">+</button></div>`
         : `<button class="add" data-d="1" data-n="${esc(it.n)}" ${SHOP.open ? '' : 'disabled'}>जोड़ें</button>`}</div>`;
     }

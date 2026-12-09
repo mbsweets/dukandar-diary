@@ -23,7 +23,7 @@ export const remDefaults = (cat) => ({
   milkneed: { on: true, t: '14:00' }, week: { on: true, t: '21:30' }, month: { on: true, t: '09:15' },
   dorder: { on: true, t: '14:00' }, dsend: { on: true, t: '16:00' }, dlv: { on: true, t: '06:30' }, collect: { on: true, t: '19:00' }
 });
-export const remCfg = (set) => { const d = remDefaults(set.cat), r = set.rem || {}; for (const k in d) d[k] = { ...d[k], ...(r[k] || {}) }; return d; };
+export const remCfg = (set) => { const d = remDefaults(set.cat); if (set.xsale === true) d.orders.t = '14:00'; const r = set.rem || {}; for (const k in d) d[k] = { ...d[k], ...(r[k] || {}) }; return d; };
 
 const at = (key, t) => { const [y, m, d] = key.split('-').map(Number), [h, mi] = (t || '09:00').split(':').map(Number); return new Date(y, m - 1, d, h, mi).getTime(); };
 const rel = (key, D) => (key === D ? 'आज' : key === addDays(D, 1) ? 'कल' : key === addDays(D, 2) ? 'परसों' : key.split('-').reverse().slice(0, 2).join('/'));
@@ -116,8 +116,15 @@ export function remindersFor(D, st, now = Date.now()) {
     const last = st.set.lastBackup ? dayKey(st.set.lastBackup) : '';
     if (!last || last < addDays(D, -6)) add('backup', D, cfg.backup.t, 'बैकअप फ़ाइल बना लें', 'और → बैकअप फ़ाइल बनाएँ → Google Drive या WhatsApp पर खुद को भेज दें', '#/more');
   }
+  // MB जैसी घंटी: "देख लिया" न दबाने तक दोहराए (सिर्फ़ MB तरीके में)
+  if (st.set.xsale === true) for (const r of [...out]) for (const t of REP[r.kind] || []) { const a = at(D, t); if (a > r.at) out.push({ ...r, id: r.id + '@' + t, at: a }); }
   return out.sort((a, b) => a.at - b.at);
 }
 
 /** अभी दिखाने लायक: समय हो गया, 6 घंटे से पुरानी नहीं (गल्ला/डिलीवरी रात में बेमतलब न बजे) */
-export const dueNow = (list, now, ack = []) => list.filter((r) => r.at <= now && now - r.at < 6 * 3600e3 && !ack.includes(r.id));
+const REP = { orders: ['14:40', '15:40', '17:10', '19:10'], milkneed: ['14:40', '15:40', '17:10', '19:10'], galla: ['21:40'] };
+export const dueNow = (list, now, ack = []) => {
+  const m = new Map();   // दोहराव में से सिर्फ़ सबसे नया
+  for (const r of list) { const b = r.id.split('@')[0]; if (r.at <= now && now - r.at < 6 * 3600e3 && !ack.includes(b) && (!m.has(b) || m.get(b).at < r.at)) m.set(b, r); }
+  return list.filter((r) => m.get(r.id.split('@')[0]) === r);
+};

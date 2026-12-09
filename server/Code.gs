@@ -11,7 +11,8 @@
    - घंटी में ग्राहक का नाम, फ़ोन या पता कभी नहीं जाता
    - Gemini की चाबी सिर्फ़ Script properties (GEMINI_KEY) में — कोड या ऐप में कभी नहीं
    पहली बार: setup() चलाएँ → Deploy → Web app (Execute as: Me, Who has access: Anyone) */
-var VERSION = 3;
+var VERSION = 4;
+var BK_DIR = 'Dukandar Diary Backup';
 var FB_API_KEY = 'AIzaSyC_wUadj-Zoapie-XoPVnnnTghjJZGB60I';   // Firebase की सार्वजनिक web key (गुप्त नहीं)
 var APP_URL = 'https://mbsweets.github.io/dukandar-diary/';
 var MODELS = ['gemini-flash-latest', 'gemini-flash-lite-latest', 'gemini-2.5-flash'];
@@ -96,6 +97,9 @@ function doPost(e) {
     if (b.action === 'ack') return out_(ack_(uid, b.ids));
     if (b.action === 'st') return out_(stSet_(uid, b));
     if (b.action === 'ai') return out_(ai_(uid, b));
+    if (b.action === 'bk') return out_(bk_(uid, b));
+    if (b.action === 'bklist') return out_(bkList_(uid));
+    if (b.action === 'bkget') return out_(bkGet_(uid, b));
     return out_({ ok: false, error: 'action' });
   } catch (err) {
     return out_({ ok: false, error: 'server', detail: str_(err && err.message || err, 200) });
@@ -720,4 +724,49 @@ function wpJwt_(aud) {
   var jwt = input + '.' + wpB64u_(wpSign_(wpSha256_(wpUtf8_(input)), v.d));
   c.put(ck, jwt, 6 * 3600);
   return jwt;
+}
+
+/* ---------- Google Drive बैकअप (सिर्फ़ मालिक — पहली बार बैकअप करने वाला) ---------- */
+function bkOwner_(uid) {
+  var p = props_(), o = p.getProperty('OWNER_UID');
+  if (!o) { p.setProperty('OWNER_UID', uid); return true; }
+  return o === uid;
+}
+function bkDir_() { var it = DriveApp.getFoldersByName(BK_DIR); return it.hasNext() ? it.next() : DriveApp.createFolder(BK_DIR); }
+function bkFiles_(dir) {
+  var out = [], it = dir.getFiles();
+  while (it.hasNext()) { var f = it.next(); if (/^dd-\d{4}-\d{2}-\d{2}\.json$/.test(f.getName())) out.push(f); }
+  return out.sort(function (a, b) { return a.getName() < b.getName() ? 1 : -1; });
+}
+function bkPrune_(dir, day) {
+  var c = new Date(Number(day.slice(0, 4)), Number(day.slice(5, 7)) - 1, Number(day.slice(8, 10)) - 40);
+  var cut = Utilities.formatDate(c, Session.getScriptTimeZone(), 'yyyy-MM-dd');
+  bkFiles_(dir).forEach(function (f) { var d = f.getName().slice(3, 13); if (d < cut && d.slice(8) !== '01') f.setTrashed(true); });
+}
+function bk_(uid, b) {
+  if (!bkOwner_(uid)) return { ok: false, error: 'owner' };
+  var day = /^\d{4}-\d{2}-\d{2}$/.test(String(b.day)) ? String(b.day) : Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd');
+  var data = String(b.data || ''), n = Number(b.n) || 0;
+  if (data.length < 20 || data.length > 45000000) return { ok: false, error: 'size' };
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var dir = bkDir_(), last = bkFiles_(dir)[0], name = 'dd-' + day + '.json';
+    if (n === 0 && last && Number(last.getDescription() || 0) > 0) return { ok: false, error: 'bkempty' };   // खाली डाटा से पुराना बैकअप न बिगड़े
+    var it = dir.getFilesByName(name), f;
+    if (it.hasNext()) { f = it.next(); f.setContent(data); } else f = dir.createFile(name, data, 'application/json');
+    f.setDescription(String(n));
+    bkPrune_(dir, day);
+    return { ok: true, name: name };
+  } finally { lock.releaseLock(); }
+}
+function bkList_(uid) {
+  if (!bkOwner_(uid)) return { ok: false, error: 'owner' };
+  return { ok: true, list: bkFiles_(bkDir_()).slice(0, 60).map(function (f) { return { id: f.getId(), name: f.getName(), n: Number(f.getDescription() || 0), size: f.getSize() }; }) };
+}
+function bkGet_(uid, b) {
+  if (!bkOwner_(uid)) return { ok: false, error: 'owner' };
+  var dir = bkDir_(), id = String(b.id || ''), f = bkFiles_(dir).filter(function (x) { return x.getId() === id; })[0];
+  if (!f) return { ok: false, error: 'file' };
+  return { ok: true, name: f.getName(), data: f.getBlob().getDataAsString() };
 }

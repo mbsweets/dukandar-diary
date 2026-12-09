@@ -22,7 +22,7 @@ import { drawLogo2, drawIcon, variants, ICON_FOR } from './logogen.js';
 import { BILL_THEMES, LOGO_COLORS, LOGO_DESIGNS, defaultLetters, drawLogo, fontsReady, logoFromFile, signFromFile, trimCanvas, billImage, statementImage, posterImage, statusImage, shareFile } from './brand.js';
 import { festOn, upcoming, greetFor, QUOTES, quoteIndex } from './days.js';
 
-const VERSION = '1.3.0';
+const VERSION = '1.4.0';
 const DEF = { lang: 'hi', mode: 'full', shop: { name: '', owner: '', phone: '', vpa: '', addr: '', fssai: '' }, large: false, demo: false, onboarded: false, wa: true, billTheme: 'maroon', welcome: 0, cash: null, cat: '' };
 const S = { brand: { logo: '', sign: '', logoCfg: null }, set: structuredClone(DEF), customers: [], entries: [], items: [], bills: [], expenses: [], days: [], orders: [], suppliers: [], stx: [], drows: [], ui: { q: '', tab: 'all' }, entry: null, bill: null, galla: {}, sheet: null, pickMode: 'full' };
 const $app = document.getElementById('app');
@@ -125,6 +125,10 @@ const saveSet = () => dbPut('kv', { k: 'settings', v: S.set });
 const ascii = (t) => { const x = String(t || '').replace(/[^\x20-\x7E]/g, '').replace(/\s+/g, ' ').trim().slice(0, 30); return /[A-Za-z0-9]/.test(x) ? x : ''; };
 const upiFor = (paise, note) => (S.set.shop.vpa ? upiLink({ vpa: S.set.shop.vpa, payee: ascii(shopName()), paise, note: ascii(note) }) : '');
 const qrFor = (paise, note) => (S.set.shop.vpa && paise > 0 ? { link: upiFor(paise, note), amt: paise, vpa: S.set.shop.vpa } : null);
+const PM3 = [['cash', () => L('💵 काउंटर', '💵 Counter')], ['up', () => L('🔝 ऊपर गल्ला', '🔝 Kept-aside')], ['upi', () => '📱 UPI']];
+const ordMode0 = () => (S.set.ordUp ? 'up' : 'cash');
+const pm3 = (m) => (m === 'upi' || m === 'up' ? { mode: m } : { mode: 'cash', k: 1 });
+const XCS = ['गैस', 'बिजली', 'मज़दूरी', 'किराया', 'दूध', 'चीनी', 'डिब्बा/पैकिंग', 'चाय-नाश्ता', 'भाड़ा'], XCH = ['राशन', 'सब्ज़ी', 'दवा', 'फ़ीस', 'घर का खर्च'];
 function needVpa() { if (S.set.shop.vpa) return false; toast(L('पहले अपनी UPI ID डालें', 'Add your UPI ID first')); openSheet({ type: 'shop' }); return true; }
 async function putCust(c) { await putRec('customers', c); }
 async function putEntry(e) { await putRec('entries', e); }
@@ -656,7 +660,7 @@ function vOrders(r) {
 function vOrder(id) {
   const o = S.orders.find((x) => x.id === id), c = cust(o.cid), total = oTotal(o), paid = oPaid(o), due = total - paid, st = oState(o);
   const open = o.items.some((i) => !i.done) && !o.cancel;
-  const modeTxt = (m) => ({ cash: L('नकद', 'Cash'), upi: 'UPI', khata: L('उधार खाते में डाला', 'Moved to khata') }[m] || m);
+  const modeTxt = (m) => ({ cash: L('नकद', 'Cash'), upi: 'UPI', khata: L('उधार खाते में डाला', 'Moved to khata'), up: L('🔝 ऊपर गल्ला', 'Kept-aside') }[m] || m);
   return `<main class="screen no-tabs" style="gap:.7rem"><div class="row"><a class="icon-btn plain" data-act="back" href="#/orders" aria-label="${L('वापस', 'Back')}">${ic('back', 24)}</a><h1 class="h1 grow">${L('ऑर्डर', 'Order')} #${o.no}</h1>${stateTag(o)}</div>
   <div class="card row"><span class="av zero">${esc(ini(c ? c.name : '?'))}</span><a class="grow" href="#/c/${esc(o.cid)}" style="text-decoration:none;color:inherit"><span class="name" style="display:block">${esc(c ? c.name : '?')}</span><span class="sub">${c && c.phone ? '+91 ' + esc(c.phone) : L('नंबर नहीं', 'No number')}</span></a>
   ${c && c.phone ? `<a class="icon-btn" href="tel:+91${esc(c.phone)}" aria-label="${L('फ़ोन करें', 'Call')}">${ic('call', 20)}</a>` : ''}</div>
@@ -678,8 +682,8 @@ function vOrderNew(r) {
   const id = r.q.get('id');
   if (!S.ord || S.ord.key !== r.raw) {
     const o = id && S.orders.find((x) => x.id === id);
-    S.ord = o ? { key: r.raw, editId: id, lines: o.items.map((i) => ({ ...i })), cid: o.cid, cq: '', q: '', day: o.day, time: o.time || '', note: o.note || '', adv: '', mode: 'cash', heard: '', prepDays: o.prep && Number.isFinite(o.prep.days) ? String(o.prep.days) : '', prepNote: (o.prep && o.prep.note) || '' }
-      : { key: r.raw, lines: [], cid: r.q.get('c') || null, cq: '', q: '', day: addDays(todayKey(), 1), time: '', note: '', adv: '', mode: 'cash', heard: '', prepDays: '', prepNote: '' };
+    S.ord = o ? { key: r.raw, editId: id, lines: o.items.map((i) => ({ ...i })), cid: o.cid, cq: '', q: '', day: o.day, time: o.time || '', note: o.note || '', adv: '', mode: ordMode0(), heard: '', prepDays: o.prep && Number.isFinite(o.prep.days) ? String(o.prep.days) : '', prepNote: (o.prep && o.prep.note) || '' }
+      : { key: r.raw, lines: [], cid: r.q.get('c') || null, cq: '', q: '', day: addDays(todayKey(), 1), time: '', note: '', adv: '', mode: ordMode0(), heard: '', prepDays: '', prepNote: '' };
   }
   const O = S.ord, total = billTotal(O.lines), c = O.cid ? cust(O.cid) : null, q = O.q.trim();
   const hits = q ? liveItems().filter((i) => nameMatches(i.name, q)).slice(0, 6) : [];
@@ -706,7 +710,7 @@ function vOrderNew(r) {
     <option value="" ${O.prepDays === '' ? 'selected' : ''}>${remCfg(S.set).prep.on ? remCfg(S.set).prep.days + ' ' + L('दिन पहले (सामान्य)', 'days before (default)') : L('सामान्य (बंद)', 'Default (off)')}</option>${[1, 2, 3, 5, 7].map((n) => `<option value="${n}" ${O.prepDays === String(n) ? 'selected' : ''}>${n} ${L('दिन पहले', 'day(s) before')}</option>`).join('')}<option value="0" ${O.prepDays === '0' ? 'selected' : ''}>${L('याद नहीं', 'No reminder')}</option></select></div>
   <label class="field" style="margin-top:.5rem"><span class="sr">${L('क्या तैयारी', 'What to prepare')}</span><input data-in="oprepnote" maxlength="80" value="${esc(O.prepNote)}" placeholder="${L('क्या करना है? जैसे: दूध 40 लीटर मँगवाना', 'What to do? e.g. order 40 L milk')}"></label></div>
   ${O.editId ? '' : `<div class="card"><div class="row between" style="gap:.6rem"><label class="lbl" for="oa" style="margin:0">${L('एडवांस मिला', 'Advance received')}</label><div class="field" style="max-width:9rem"><span class="muted">₹</span><input id="oa" data-in="oadv" inputmode="decimal" maxlength="9" value="${esc(O.adv)}" placeholder="0"></div></div>
-  <div class="seg" style="margin-top:.5rem"><button class="${O.mode !== 'upi' ? 'on' : ''}" data-act="oadv-mode" data-k="cash">${L('नकद', 'Cash')}</button><button class="${O.mode === 'upi' ? 'on' : ''}" data-act="oadv-mode" data-k="upi">UPI</button></div></div>`}
+  <div class="seg" style="margin-top:.5rem">${PM3.map(([k, t]) => `<button class="${O.mode === k ? 'on' : ''}" data-act="oadv-mode" data-k="${k}">${t()}</button>`).join('')}</div></div>`}
   <div class="foot-sticky"><div class="row between" style="padding:0 .2rem"><span style="font-weight:600;color:#3D4352">${L('कुल', 'Total')} · ${O.lines.length} ${L('सामान', 'items')}</span><b class="big">${fmt(total)}</b></div>
   ${c && c.phone && !O.editId ? `<div class="row between" style="padding:0 .2rem"><span style="font-weight:600;color:#3D4352">${L('ग्राहक को WhatsApp पर भेजें', 'Send to customer on WhatsApp')}</span><button class="toggle ${S.set.wa ? 'on' : ''}" data-act="wa-toggle" aria-pressed="${!!S.set.wa}" aria-label="WhatsApp"></button></div>` : ''}
   <button class="btn primary block" data-act="o-save" ${ok ? '' : 'disabled'}>${!c ? L('पहले ग्राहक चुनें', 'Choose customer first') : O.editId ? L('बदलाव सेव करें', 'Save changes') : L('ऑर्डर बुक करें', 'Book order')}</button></div></main>`;
@@ -751,7 +755,7 @@ function vNotify() {
   const row = (k, title, sub, extra = '') => `<div class="card"><div class="row between" style="gap:.6rem"><span class="grow"><b style="display:block">${title}</b><span class="sub">${sub}</span></span><button class="toggle ${c[k].on ? 'on' : ''}" data-act="rem-toggle" data-k="${k}" aria-pressed="${c[k].on}" aria-label="${title}"></button></div>
     ${c[k].on ? `<div class="row" style="gap:.5rem;margin-top:.55rem;flex-wrap:wrap"><label class="field" style="flex:1 1 8rem"><span class="muted">${L('समय', 'Time')}</span><input type="time" data-in="rem" data-k="${k}" data-f="t" value="${esc(c[k].t)}"></label>${extra}</div>` : ''}</div>`;
   const daySel = (k) => `<label class="field" style="flex:1 1 9rem"><select data-in="rem" data-k="${k}" data-f="day" style="border:0;background:none;width:100%;font:inherit">${DOW().map((d, i) => `<option value="${i}" ${Number(c[k].day) === i ? 'selected' : ''}>${L('हर ', 'Every ')}${d}</option>`).join('')}</select></label>`;
-  const list = todayRems(), now = Date.now();
+  const list = todayRems().filter((r) => !r.id.includes('@')), now = Date.now();
   return `<main class="screen no-tabs" style="gap:.7rem"><div class="row"><a class="icon-btn plain" data-act="back" href="#/more" aria-label="${L('वापस', 'Back')}">${ic('back', 24)}</a><h1 class="h1">${L('सूचनाएँ और याद', 'Notifications')}</h1></div>
   <div class="card ${perm === 'granted' ? 'got' : 'gold'}"><b>${perm === 'granted' ? L('फ़ोन पर सूचना चालू ✓', 'Phone notifications on ✓') : perm === 'denied' ? L('फ़ोन पर सूचना बंद है', 'Notifications are blocked') : L('फ़ोन पर सूचना पाएँ', 'Get phone notifications')}</b>
   <p class="sub" style="margin:.3rem 0 .6rem">${perm === 'denied' ? L('फ़ोन की Settings → Apps → Chrome (या दुकानदार डायरी) → Notifications में जाकर चालू करें।', 'Allow notifications in phone Settings → Apps → Chrome.') : L('ऐप खुला हो या खोलते ही, चुने हुए समय पर घंटी बजेगी। ऐप पूरी तरह बंद हो तो फ़ोन अपने हिसाब से बीच-बीच में जाँचता है, इसलिए हर बार ठीक समय पर नहीं।', 'Rings at your chosen time while the app is open or when you open it. When fully closed, the phone checks now and then.')}</p>
@@ -782,7 +786,7 @@ async function notifyTick() {
     const plan = currentPlan().map(({ id, at, title, body, url }) => ({ id, at, title, body, url }));
     const str = JSON.stringify(plan);
     if (str !== NOTE.planStr) { NOTE.planStr = str; await db.putLocal('plan', plan); }
-    if (S.set.onboarded) pushSync(plan);
+    if (S.set.onboarded) { pushSync(plan); driveAuto(); }
     if (!notifOK() || !S.set.onboarded) return;
     let due = dueNow(plan, Date.now(), NOTE.shown);
     if (!due.length) return;
@@ -888,6 +892,15 @@ function vCos() {
 // ---------- महीने की रिपोर्ट ----------
 const monthAdd = (m, n) => { const [y, mo] = m.split('-').map(Number), d = new Date(y, mo - 1 + n, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; };
 const monthName = (m) => { const [y, mo] = m.split('-').map(Number); return new Date(y, mo - 1, 1).toLocaleDateString(S.set.lang === 'en' ? 'en-IN' : 'hi-IN', { month: 'long', year: 'numeric' }); };
+function saleTable(m, R) {
+  const T = todayKey(), cur = m === T.slice(0, 7), upto = cur ? Number(T.slice(8)) : R.days.length, ds = R.days.slice(0, upto);
+  const tot = ds.reduce((s, d) => s + d.sales, 0), avg = upto ? Math.round(tot / upto) : 0, P = monthReport(monthAdd(m, -1), S);
+  const ptot = P.days.slice(0, upto).reduce((s, d) => s + d.sales, 0), ch = ptot ? Math.round(((tot - ptot) / ptot) * 100) : null;
+  const closed = new Set((S.days || []).filter((x) => x.closedAt).map((x) => x.id)), best = R.best && R.best.key;
+  return `<div class="card"><div class="row between"><b>${L('हर दिन की बिक्री', 'Sales by day')}</b><span class="sub">${L('रोज़ औसत', 'Daily avg')} <b>${fmt(avg)}</b></span></div>
+  ${ch === null ? '' : `<p class="sub" style="margin:.2rem 0 0">${L('पिछले महीने के इतने ही दिनों से', 'vs same days last month')}: <b class="${ch >= 0 ? 'got' : 'due'}">${ch >= 0 ? '▲' : '▼'} ${Math.abs(ch)}%</b></p>`}
+  <details style="margin-top:.4rem"><summary class="sub" style="cursor:pointer">${L('दिन-वार देखें (नकद · UPI · कुल)', 'Each day (cash · UPI · total)')}</summary><div class="list" style="margin-top:.3rem">${ds.map((d) => `<div class="line"><span style="min-width:2.8rem"><b>${Number(d.key.slice(8))}</b>${d.key === best ? '⭐' : ''}</span><span class="grow sub">💵 ${fmt(d.cash)} · 📱 ${fmt(d.upi)}</span><b>${fmt(d.sales)}</b>${xs() && d.key < T && !closed.has(d.key) ? '<span title="हिसाब बंद नहीं">⚠️</span>' : ''}</div>`).reverse().join('')}</div></details></div>`;
+}
 function vReport(r) {
   const m = r.q.get('m') || todayKey().slice(0, 7), R = monthReport(m, S), max = Math.max(1, ...R.days.map((d) => d.sales)), cur = m >= todayKey().slice(0, 7);
   const bw = 300 / R.days.length;
@@ -898,6 +911,7 @@ function vReport(r) {
   <div class="card ink"><div style="color:#C9D6EA">${L('कुल बिक्री', 'Total sales')}</div><div class="big" style="font-size:2rem">${fmt(R.sales)}</div><div class="row" style="gap:.9rem;color:#DDE6F3;font-size:.86rem;flex-wrap:wrap"><span>${L('नकद', 'Cash')} ${fmt(R.cash)}</span><span>UPI ${fmt(R.upi)}</span><span>${L('उधार', 'Credit')} ${fmt(R.udhar)}</span></div></div>
   <div class="card"><b>${L('रोज़ की बिक्री', 'Daily sales')}</b><svg viewBox="0 0 300 120" style="width:100%;height:auto;margin-top:.4rem" role="img" aria-label="${L('रोज़ की बिक्री का चार्ट', 'Daily sales chart')}"><line x1="0" y1="110.5" x2="300" y2="110.5" stroke="#E2DBCB"/>${bars}</svg>
   <div class="row between sub"><span>1</span><span>${R.best ? L('सबसे अच्छा दिन', 'Best day') + ': ' + Number(R.best.key.slice(8)) + ' · ' + fmt(R.best.sales) : ''}</span><span>${R.days.length}</span></div></div>
+  ${saleTable(m, R)}
   ${(() => { const P = profitOf(S.bills, S.items, (b) => dayKey(b.at).startsWith(m)); return P.covered ? `<div class="card got"><div class="row between"><b>${L('अनुमानित मुनाफ़ा', 'Estimated profit')}</b><b class="big got" style="font-size:1.5rem">${fmt(P.profit)}</b></div><div class="sub">${L('जिन सामान का ख़रीद दाम डाला है उनकी बिक्री', 'On sales of items with a buy price')}: ${fmt(P.covered)} / ${fmt(P.sales)}</div></div>` : S.set.mode === 'full' ? `<div class="card sand"><span class="sub">${L('मुनाफ़ा देखने के लिए सामान में “ख़रीद दाम” डालें।', 'Add buy prices to items to see profit.')}</span></div>` : ''; })()}
   <div class="grid2">${kpi(isDist() ? L('डिलीवरी / बिल', 'Deliveries / bills') : L('बिल', 'Bills'), R.bills)}${kpi(L('औसत बिल', 'Average bill'), fmt(R.avg))}${kpi(L('उधार वसूली', 'Credit collected'), fmt(R.collect), 'got')}${kpi(L('उधार दिया (बिल के अलावा)', 'Credit given (other)'), fmt(R.gave), 'due')}
   ${R.orderIn ? kpi(L('ऑर्डर का पैसा', 'Order payments'), fmt(R.orderIn), 'got') : ''}${kpi(L('दुकान के खर्च', 'Shop expenses'), fmt(R.shopExp), 'due')}${kpi(L('घर के लिए', 'For home'), fmt(R.homeExp), 'due')}${kpi(L('सप्लायर से माल', 'Purchases'), fmt(R.buy))}${kpi(L('सप्लायर को दिया', 'Paid to suppliers'), fmt(R.supPaid))}${kpi(L('नए ग्राहक', 'New customers'), R.newCust)}</div>
@@ -1138,10 +1152,28 @@ function cloudCard() {
 
 // ---------- ऐप बंद हो तब भी घंटी (Web Push, अपने सर्वर से) ----------
 const PUSH = { st: null, last: '' };
-const currentPlan = () => [...todayRems(), ...remindersFor(addDays(todayKey(), 1), S, Date.now())];
+const currentPlan = () => [...todayRems().filter((r) => !ackIds().includes(r.id.split('@')[0])), ...remindersFor(addDays(todayKey(), 1), S, Date.now())];
 function pushPayload(plan) {
   const c = remCfg(S.set), ks = isDist() ? ['status', 'dlv', 'dorder', 'collect'] : S.set.mode === 'full' ? ['status', 'galla', 'orders'] : ['status'];
   return { plan: plan.map((r) => [r.id, r.at]), upto: addDays(todayKey(), 1), daily: ks.filter((k) => c[k] && c[k].on).map((k) => [k, c[k].t]) };
+}
+const DBK = { busy: false, failAt: 0 };
+async function driveBackup(quiet) {
+  if (!CL.st || !cloud.srvOn() || !navigator.onLine) { if (!quiet) toast(L('पहले Google से लॉगिन करें', 'Log in with Google first')); return; }
+  if (DBK.busy) return; DBK.busy = true;
+  try {
+    const data = await db.exportAll(), n = ['customers', 'entries', 'bills', 'orders', 'expenses', 'items', 'suppliers', 'stx'].reduce((s, k) => s + (data[k] || []).filter((x) => !x.del).length, 0);
+    if (!quiet) toast(L('Drive में भेज रहे हैं…', 'Sending to Drive…'));
+    const r = await cloud.srv('bk', { tok: await cloud.token(), day: todayKey(), n, data: JSON.stringify(data) });
+    if (!r || !r.ok) { DBK.failAt = Date.now(); if (!quiet) toast(srvErr(r && r.error)); return; }
+    S.set.dbk = true; S.set.dbkAt = new Date().toISOString(); await saveSet(); if (route().name === 'more') render();
+    if (!quiet) toast(L('✓ Google Drive में बैकअप हो गया', '✓ Backed up to Google Drive'));
+  } catch { DBK.failAt = Date.now(); if (!quiet) toast(L('बैकअप नहीं हुआ — नेट देखें', 'Backup failed — check internet')); } finally { DBK.busy = false; }
+}
+function driveAuto() {
+  if (S.set.dbk !== true || Date.now() - DBK.failAt < 3600e3) return;
+  const last = S.set.dbkAt ? new Date(S.set.dbkAt) : null, h = new Date().getHours();
+  if (!last || dayKey(S.set.dbkAt) !== todayKey() || (h >= 21 && last.getHours() < 21)) driveBackup(true);
 }
 async function pushSync(plan) {
   if (!PUSH.st || !CL.st || !cloud.srvOn() || !navigator.onLine) return;
@@ -1151,7 +1183,7 @@ async function pushSync(plan) {
   try { const r = await cloud.srv('plan', { tok: await cloud.token(), ep: PUSH.st.ep, ...p }); if (r && r.error === 'nosub') { PUSH.st = null; await db.putLocal('push', null); } else if (!r || !r.ok) PUSH.last = ''; } catch (e) { PUSH.last = ''; logErr('push-plan', e); }
 }
 const b64u8 = (s) => { const b = atob(s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4)); return Uint8Array.from(b, (c) => c.charCodeAt(0)); };
-const srvErr = (e) => ({ pii: L('संदर्भ में फ़ोन नंबर था — रोका गया', 'Blocked: context had a phone number'), empty: L('सवाल लिखें', 'Type a question'), login: L('दोबारा लॉगिन करें', 'Please log in again'), nokey: L('AI अभी चालू नहीं (सर्वर में चाबी नहीं)', 'AI is not set up on the server yet'), key: L('AI की चाबी गलत है', 'AI key is invalid'), limit: L('आज की सीमा पूरी — कल फिर कोशिश करें', 'Daily limit reached — try tomorrow'), quota: L('AI अभी व्यस्त है — थोड़ी देर बाद', 'AI is busy — try later'), busy: L('बहुत जल्दी-जल्दी — थोड़ा रुककर', 'Too many requests — wait a bit'), img: L('फ़ोटो ठीक नहीं — दोबारा लें', 'Photo not usable — retake') }[e] || L('सर्वर से जवाब नहीं मिला', 'No reply from server'));
+const srvErr = (e) => ({ owner: L('Drive बैकअप सिर्फ़ मालिक के लिए है', 'Drive backup is for the owner only'), bkempty: L('ऐप में डाटा खाली दिख रहा — पुराना बैकअप बचाने के लिए नहीं भेजा', 'App data looks empty — not sent, to protect the old backup'), action: L('सर्वर पुराना है — Apps Script में नया वर्ज़न डिप्लॉय करें', 'Server is old — deploy the new version'), pii: L('संदर्भ में फ़ोन नंबर था — रोका गया', 'Blocked: context had a phone number'), empty: L('सवाल लिखें', 'Type a question'), login: L('दोबारा लॉगिन करें', 'Please log in again'), nokey: L('AI अभी चालू नहीं (सर्वर में चाबी नहीं)', 'AI is not set up on the server yet'), key: L('AI की चाबी गलत है', 'AI key is invalid'), limit: L('आज की सीमा पूरी — कल फिर कोशिश करें', 'Daily limit reached — try tomorrow'), quota: L('AI अभी व्यस्त है — थोड़ी देर बाद', 'AI is busy — try later'), busy: L('बहुत जल्दी-जल्दी — थोड़ा रुककर', 'Too many requests — wait a bit'), img: L('फ़ोटो ठीक नहीं — दोबारा लें', 'Photo not usable — retake') }[e] || L('सर्वर से जवाब नहीं मिला', 'No reply from server'));
 function pushCard() {
   if (!cloud.srvOn() || !('PushManager' in window) || S.set.demo) return '';
   if (PUSH.st) return `<div class="card got"><b>🔔 ${L('ऐप बंद हो तब भी घंटी — चालू ✓', 'Alerts with app closed — on ✓')}</b><p class="sub" style="margin:.3rem 0 .6rem">${L('हर याद अपने समय पर (5 मिनट के अंदर) बजेगी, ऐप बंद हो तब भी। आपका हिसाब सर्वर पर नहीं जाता — सिर्फ़ याद का समय।', 'Each reminder rings on time (within 5 min) even when the app is closed. Only the times go to the server, never your data.')}</p><button class="btn small plain" data-act="push-off">${L('बंद करें', 'Turn off')}</button></div>`;
@@ -1282,7 +1314,7 @@ const onl = () => S.set.online || {};
 function onlineData() {
   const o = onl(), s = S.set.shop;
   return { name: shopName(), phone: s.phone || '', addr: s.addr || '', note: o.note || '', open: o.open !== false, dist: isDist(), home: isDist() ? true : o.home !== false, pick: isDist() ? false : o.pick !== false, min: o.min || 0, vpa: s.vpa || '',
-    items: liveItems().filter((i) => i.web !== false && i.rate > 0).map((i) => ({ n: i.name, r: i.rate, u: i.unit || '', p: i.per || 1, g: isDist() ? ((cosList().find((c) => c.id === i.co) || {}).name || '') : '' })) };
+    items: liveItems().filter((i) => i.web !== false && i.rate > 0).map((i) => ({ n: i.name, r: i.rate, u: i.unit || '', p: i.per || 1, x: i.out || '', g: isDist() ? ((cosList().find((c) => c.id === i.co) || {}).name || '') : '' })) };
 }
 async function onlinePublish(quiet) {
   if (!CL.st) { if (!quiet) toast(L('पहले Google से लॉगिन करें', 'Log in with Google first')); return false; }
@@ -1405,7 +1437,7 @@ function vOnline() {
   ${d ? '' : tg('home', o.home !== false, '🛵 ' + L('घर पर पहुँचाते हैं', 'Home delivery')) + tg('pick', o.pick !== false, '🏪 ' + L('दुकान से ले जा सकते हैं', 'Pickup at shop'))}
   <label class="field" style="margin-top:.4rem"><span class="muted">${L('कम से कम ऑर्डर ₹', 'Minimum order ₹')}</span><input data-in="onl-min" inputmode="numeric" maxlength="6" value="${o.min ? o.min / 100 : ''}" placeholder="0"></label>
   <label class="field" style="margin-top:.4rem"><span class="muted">${L('संदेश', 'Note')}</span><input data-in="onl-note" maxlength="140" value="${esc(o.note || '')}" placeholder="${d ? L('जैसे: 2 बजे तक का ऑर्डर अगली सुबह', 'e.g. Order by 2 pm for next morning') : L('जैसे: ₹300 से ऊपर फ़्री डिलीवरी', 'e.g. Free delivery above ₹300')}"></label></div>
-  <div class="card"><b>${L('सामान', 'Items')} (${n}/${items.length} ${L('ऑनलाइन', 'online')})</b><div class="list" style="margin-top:.4rem">${items.map((i) => `<div class="item"><span class="grow name">${esc(i.name)}</span><span class="sub">${esc(rateTxt(i.rate, i.unit, i.per || 1))}</span><button class="toggle ${i.web !== false ? 'on' : ''}" data-act="onl-item" data-id="${esc(i.id)}" aria-pressed="${i.web !== false}" aria-label="${esc(i.name)}"></button></div>`).join('') || `<div class="empty">${L('पहले सामान जोड़ें', 'Add items first')}</div>`}</div></div>
+  <div class="card"><b>${L('सामान', 'Items')} (${n}/${items.length} ${L('ऑनलाइन', 'online')})</b><div class="list" style="margin-top:.4rem">${items.map((i) => `<div class="item"><span class="grow name">${esc(i.name)}</span><span class="sub">${esc(rateTxt(i.rate, i.unit, i.per || 1))}</span><button class="chip ${i.out === todayKey() ? 'on' : ''}" data-act="onl-out" data-id="${esc(i.id)}" style="height:1.8rem;padding:0 .5rem;font-size:.78rem">${i.out === todayKey() ? L('🚫 आज ख़त्म', '🚫 Out today') : L('ख़त्म?', 'Out?')}</button><button class="toggle ${i.web !== false ? 'on' : ''}" data-act="onl-item" data-id="${esc(i.id)}" aria-pressed="${i.web !== false}" aria-label="${esc(i.name)}"></button></div>`).join('') || `<div class="empty">${L('पहले सामान जोड़ें', 'Add items first')}</div>`}</div></div>
   <button class="btn primary block" data-act="onl-pub">↻ ${L('लिंक पर सूची अपडेट करें', 'Update the list on the link')}</button></main>`;
 }
 function vInbox() {
@@ -1615,7 +1647,7 @@ function vMore() {
   <div class="list"><button class="item" data-act="cat-open"><span class="grow" style="font-weight:600">${L('दुकान की कैटेगरी', 'Shop category')}</span><span class="sub">${esc(S.set.cat ? L(catOf(S.set.cat).hi, catOf(S.set.cat).en) : L('चुनें', 'Choose'))}</span></button><a class="item" href="#/notify"><span class="grow" style="font-weight:600">${L('सूचनाएँ और याद (समय चुनें)', 'Notifications & reminders')}</span><span class="sub">${notifOK() ? L('चालू', 'On') : L('बंद', 'Off')}</span></a><a class="item" href="#/sup"><span class="grow" style="font-weight:600">${L('सप्लायर का हिसाब', 'Suppliers')}</span><span class="sub">${liveSup().length || ''}</span></a></div>
   <div class="list"><a class="item" href="#/online"><span class="grow" style="font-weight:600">🛒 ${isDist() ? L('दुकानों से ऑनलाइन ऑर्डर', 'Online orders from shops') : L('ऑनलाइन दुकान', 'Online shop')}</span>${onl().code ? `<span class="tag ${onl().open !== false ? 'got' : ''}">${onl().open !== false ? L('चालू', 'On') : L('बंद', 'Off')}</span>` : `<span class="tag gold">${L('नया', 'New')}</span>`}</a>${s.mode === 'full' ? `<a class="item" href="#/milk"><span class="grow" style="font-weight:600">🥛 ${L('दूध रजिस्टर', 'Milk register')}</span></a><button class="item" data-act="gst-open"><span class="grow" style="font-weight:600">🧾 ${L('GST बिल', 'GST billing')}</span><span class="sub">${gstOn() ? L('चालू', 'On') : L('बंद', 'Off')}</span></button>` : ''}${s.mode === 'full' ? `<a class="item" href="#/fest"><span class="grow" style="font-weight:600">🎆 ${L('त्योहार की तैयारी', 'Festival prep')}</span><span class="tag gold">💎</span></a>` : ''}<a class="item" href="#/promises"><span class="grow" style="font-weight:600">🤝 ${L('पैसे के वादे', 'Payment promises')}</span><span class="tag gold">💎</span></a>${true ? `<a class="item" href="#/mbimport"><span class="grow" style="font-weight:600">📥 ${L('पुराने MB Sweets ऐप से हिसाब लाएँ', 'Import from the old MB Sweets app')}</span>${S.set.mbImported ? `<span class="tag got">✓</span>` : ''}</a>` : ''}${s.mode === 'full' ? `<a class="item" href="#/milkneed"><span class="grow" style="font-weight:600">🥛 ${L('ऑर्डर के लिए दूध', 'Milk for orders')}</span></a>` : ''}<button class="item" data-act="excel-open"><span class="grow" style="font-weight:600">📊 ${L('Excel फ़ाइल (CA के लिए)', 'Excel files (for CA)')}</span></button><button class="item" data-act="pin-open"><span class="grow" style="font-weight:600">🔒 ${L('PIN ताला', 'PIN lock')}</span><span class="sub">${S.set.pin ? L('चालू', 'On') : L('बंद', 'Off')}</span></button><button class="item" data-act="app-share"><span class="grow" style="font-weight:600">📲 ${L('ऐप दूसरे दुकानदारों को भेजें', 'Share the app with other shops')}</span></button><a class="item" href="#/report"><span class="grow" style="font-weight:600">${ic('doc', 18)} ${L('महीने की रिपोर्ट', 'Monthly report')}</span></a><a class="item" href="#/poster"><span class="grow" style="font-weight:600">${ic('spark', 18)} ${L('WhatsApp स्टेटस पोस्टर / रेट लिस्ट', 'Status poster / rate list')}</span></a>${s.mode === 'full' ? `<a class="item" href="#/stock"><span class="grow" style="font-weight:600">📦 ${L('स्टॉक', 'Stock')}</span>${(() => { const n = liveItems().filter((i) => isLow(i, stk(i))).length; return n ? `<span class="tag due">${n} ${L('कम', 'low')}</span>` : ''; })()}</a><button class="item" data-act="paper"><span class="grow" style="font-weight:600">🖨 ${L('प्रिंटर का पेपर', 'Printer paper')}</span><span class="sub">${S.set.paper === '80' ? '80mm' : '58mm'}</span></button>` : ''}${s.mode === 'full' ? `<button class="item" data-act="loyal-open"><span class="grow" style="font-weight:600">⭐ ${L('ग्राहक पॉइंट (लॉयल्टी)', 'Customer points')}</span><span class="sub">${S.set.loyal && S.set.loyal.on ? L('चालू', 'On') : L('बंद', 'Off')}</span></button>` : ''}<a class="item" href="#/plan"><span class="grow" style="font-weight:600">💎 ${L('प्लान — Pro', 'Plans — Pro')}</span><span class="tag gold">${L('अभी मुफ़्त', 'Free now')}</span></a></div>
   <div class="list"><a class="item" href="#/brand"><span class="grow" style="font-weight:600">${L('दुकान की पहचान: लोगो, सिग्नेचर, बिल डिज़ाइन', 'Shop identity: logo, signature, bill design')}</span>${S.brand.logo ? `<img src="${S.brand.logo}" alt="" style="width:1.8rem;height:1.8rem;object-fit:contain">` : ''}</a>${s.mode === 'full' ? `<a class="item" href="#/items"><span class="grow" style="font-weight:600">${L('सामान की सूची', 'Item list')}</span><span class="sub">${liveItems().length}</span></a>` : ''}</div>
-  <div class="list">${rowBtn('backup', L('बैकअप फ़ाइल बनाएँ', 'Make backup file'))}${rowBtn('restore', L('बैकअप फ़ाइल से वापस लाएँ', 'Restore from backup file'))}${rowBtn('go-trash', L('हटाई गई एंट्री', 'Deleted items'), del || '')}</div>
+  <div class="list">${rowBtn('dbk-now', L('☁️ Google Drive में बैकअप (रोज़ अपने-आप)', '☁️ Google Drive backup (daily auto)'), S.set.dbkAt ? dateLabel(S.set.dbkAt) + ' ' + new Date(S.set.dbkAt).toTimeString().slice(0, 5) : L('चालू करें', 'Turn on'))}${S.set.dbk ? rowBtn('dbk-list', L('📥 Google Drive से वापस लाएँ', '📥 Restore from Google Drive')) : ''}${rowBtn('backup', L('बैकअप फ़ाइल बनाएँ', 'Make backup file'))}${rowBtn('restore', L('बैकअप फ़ाइल से वापस लाएँ', 'Restore from backup file'))}${rowBtn('go-trash', L('हटाई गई एंट्री', 'Deleted items'), del || '')}</div>
   <div class="list">${rowBtn('lang', L('भाषा', 'Language'), s.lang === 'en' ? 'English' : 'हिंदी')}${rowBtn('large', L('बड़े अक्षर', 'Large text'), s.large ? L('चालू', 'On') : L('बंद', 'Off'))}${s.demo ? rowBtn('demo-end', L('डेमो हटाकर असली हिसाब शुरू करें', 'Clear demo and start real')) : ''}</div>
   <div class="row" style="justify-content:center;gap:.5rem;opacity:.85"><img src="icons/logo.svg" alt="" style="width:1.6rem;height:1.6rem;border-radius:.4rem"><span class="sub">${L('दुकानदार डायरी', 'Dukandar Diary')} · ${VERSION}</span></div></main>`;
 }
@@ -1726,6 +1758,8 @@ function renderSheet() {
     <p class="due" data-err style="margin:0;font-weight:600"></p>
     ${!sh.id && sh.from !== 'bill' ? `<div class="grid2"><button class="btn" type="submit" data-next="1">${L('सेव, अगला जोड़ें', 'Save & add next')}</button><button class="btn primary" type="submit">${L('सेव करें', 'Save')}</button></div>` : `<button class="btn primary block" type="submit">${sh.from === 'bill' ? L('सेव करके बिल में जोड़ें', 'Save and add to bill') : L('सेव करें', 'Save')}</button>`}
     ${sh.id ? `<button class="btn block" type="button" data-act="item-del" style="color:var(--due)">${L('सामान हटाएँ', 'Delete item')}</button>` : ''}</form>`;
+  } else if (sh.type === 'dbk') {
+    body = `<h2 class="h2">${L('Google Drive के बैकअप', 'Google Drive backups')}</h2><p class="sub" style="margin:0">${L('रोज़ वाला 40 दिन, हर महीने की 1 तारीख़ वाला हमेशा', 'Daily kept 40 days; 1st of month forever')}</p><div class="list">${sh.list.map((f) => `<button class="item" data-act="dbk-get" data-id="${esc(f.id)}" data-n="${esc(f.name)}"><span class="grow" style="font-weight:600">${esc(String(f.name).slice(3, 13))}</span><span class="sub">${Number(f.n) || 0} ${L('रिकॉर्ड', 'records')} · ${Math.round((Number(f.size) || 0) / 1024)} KB</span></button>`).join('') || `<div class="empty">${L('अभी कोई बैकअप नहीं', 'No backups yet')}</div>`}</div>`;
   } else if (sh.type === 'exp') {
     const x = sh.id ? S.expenses.find((e) => e.id === sh.id) : { amt: 0, note: '', kind: sh.k };
     const XT = { home: [L('घर के लिए निकाला', 'Taken for home'), L('जैसे: घर का राशन', 'e.g. groceries')], shop: [L('दुकान का खर्च', 'Shop expense'), L('जैसे: चाय, भाड़ा, पल्लेदारी', 'e.g. tea, transport')],
@@ -1733,6 +1767,8 @@ function renderSheet() {
     body = `<h2 class="h2">${XT[0]}</h2><form data-form="exp" style="display:flex;flex-direction:column;gap:.8rem">
     <div><label class="lbl" for="xa">${L('रकम', 'Amount')} *</label><div class="field"><span class="muted">₹</span><input id="xa" name="amt" inputmode="decimal" maxlength="9" value="${x.amt ? esc(String(x.amt / 100)) : ''}" data-autofocus></div></div>
     <div><label class="lbl" for="xn">${L('किस लिए', 'For what')}</label><div class="field"><input id="xn" name="note" maxlength="60" value="${esc(x.note)}" placeholder="${XT[1]}"></div></div>
+    ${['shop', 'home'].includes(x.kind) ? `<div class="row" style="gap:.35rem;flex-wrap:wrap">${(x.kind === 'home' ? XCH : XCS).map((c) => `<button type="button" class="chip" data-act="xn-chip" data-v="${esc(c)}">${esc(c)}</button>`).join('')}</div>
+    <div><span class="lbl">${L('पैसा कहाँ से दिया?', 'Paid from?')}</span><div class="seg units">${[['galla', L('गल्ले से', 'Drawer')], ['upper', L('🔝 ऊपर से', 'Kept-aside')], ['upi', L('ऑनलाइन', 'Online')]].map(([k, t]) => `<label><input type="radio" name="from" value="${k}" ${k === (x.from || (xs() ? 'upper' : 'galla')) ? 'checked' : ''}><span>${t}</span></label>`).join('')}</div></div>` : ''}
     <p class="due" data-err style="margin:0;font-weight:600"></p>
     ${sh.id ? `<div class="grid2"><button class="btn" type="button" data-act="exp-del" style="color:var(--due)">${L('मिटाएँ', 'Delete')}</button><button class="btn primary" type="submit">${L('सेव करें', 'Save')}</button></div>` : `<button class="btn primary block" type="submit">${L('सेव करें', 'Save')}</button>`}</form>`;
   } else if (sh.type === 'opening') {
@@ -1812,7 +1848,7 @@ function renderSheet() {
     const o = S.orders.find((x) => x.id === sh.id), due = oDue(o);
     body = `<h2 class="h2">${L('ऑर्डर', 'Order')} #${o.no} · ${L('पैसा लिया', 'Payment')}</h2><form data-form="opay" style="display:flex;flex-direction:column;gap:.8rem">
     <div><label class="lbl" for="pa">${L('रकम', 'Amount')} *</label><div class="field"><span class="muted">₹</span><input id="pa" name="amt" inputmode="decimal" maxlength="9" value="${due > 0 ? esc(String(due / 100)) : ''}" data-autofocus></div></div>
-    <div class="seg units"><label><input type="radio" name="mode" value="cash" checked><span>${L('नकद', 'Cash')}</span></label><label><input type="radio" name="mode" value="upi"><span>UPI</span></label></div>
+    <div class="seg units">${PM3.map(([k, t]) => `<label><input type="radio" name="mode" value="${k}" ${k === ordMode0() ? 'checked' : ''}><span>${t()}</span></label>`).join('')}</div>
     <p class="due" data-err style="margin:0;font-weight:600"></p><button class="btn primary block" type="submit">${L('सेव करें', 'Save')}</button></form>`;
   } else if (sh.type === 'ocancel') {
     const o = S.orders.find((x) => x.id === sh.id), cashPaid = (o.pays || []).filter((p) => p.mode !== 'khata').reduce((t, p) => t + p.amt, 0);
@@ -1839,7 +1875,7 @@ function renderSheet() {
     <div><label class="lbl" for="tdt">${L('तारीख़', 'Date')}</label><div class="field"><input id="tdt" type="date" name="date" value="${todayStr()}" max="${todayStr()}"></div></div></div>
     <div><label class="lbl" for="tn">${buy ? L('क्या माल / बिल नं.', 'Goods / bill no.') : L('नोट', 'Note')}</label><div class="field"><input id="tn" name="note" maxlength="60"></div></div>
     ${buy ? `<div><label class="lbl" for="tdue">${ic('bell', 14)} ${L('कब तक देना है? (ज़रूरी नहीं — याद आएगी)', 'Pay by? (optional — you get a reminder)')}</label><div class="field"><input id="tdue" type="date" name="due" min="${todayStr()}"></div></div>` : ''}
-    ${buy ? '' : `<div><span class="lbl">${L('पैसा कहाँ से दिया?', 'Paid from?')}</span><div class="seg units"><label><input type="radio" name="from" value="galla" checked><span>${L('गल्ले से', 'Drawer')}</span></label><label><input type="radio" name="from" value="upper"><span>${L('ऊपर वाले से', 'Kept-aside')}</span></label><label><input type="radio" name="from" value="upi"><span>UPI/${L('बैंक', 'Bank')}</span></label></div></div>`}
+    ${buy ? '' : `<div><span class="lbl">${L('पैसा कहाँ से दिया?', 'Paid from?')}</span><div class="seg units">${[['galla', L('गल्ले से', 'Drawer')], ['upper', L('🔝 ऊपर से', 'Kept-aside')], ['upi', L('ऑनलाइन', 'Online')], ['home', L('घर से', 'From home')]].map(([k, t]) => `<label><input type="radio" name="from" value="${k}" ${k === (xs() ? 'upper' : 'galla') ? 'checked' : ''}><span>${t}</span></label>`).join('')}</div></div>`}
     <p class="due" data-err style="margin:0;font-weight:600"></p><button class="btn primary block" type="submit">${L('सेव करें', 'Save')}</button></form>`;
   } else if (sh.type === 'srate') {
     const sup = S.suppliers.find((y) => y.id === route().id), its = sup.items || [], ed = its.find((i) => i.id === sh.edit) || { name: '', unit: 'पैकेट', rate: 0, cr: '' };
@@ -2071,7 +2107,7 @@ async function saveOrder() {
   } else {
     o = { id: db.newId(), no: nextOrderNo(), cid: c.id, at: now, day: O.day, time: O.time, note: O.note.trim(), items, pays: [], prep: prepOf(O) };
     const adv = toPaise(O.adv || '0');
-    if (adv > 0) o.pays.push({ id: db.newId(), at: now, amt: adv, mode: O.mode });
+    if (adv > 0) o.pays.push({ id: db.newId(), at: now, amt: adv, ...pm3(O.mode) });
     if (S.set.wa && c.phone) waOpen(c.phone, orderMsg(o));
   }
   await putRec('orders', o);
@@ -2174,7 +2210,7 @@ async function onSubmit(ev) {
     const amt = toPaise(d.amt);
     if (!(amt > 0)) return formErr(f, L('रकम सही लिखें', 'Enter a valid amount'));
     const o = S.orders.find((x) => x.id === S.sheet.id);
-    await putRec('orders', { ...o, pays: [...(o.pays || []), { id: db.newId(), at: new Date().toISOString(), amt, mode: d.mode === 'upi' ? 'upi' : 'cash' }] });
+    await putRec('orders', { ...o, pays: [...(o.pays || []), { id: db.newId(), at: new Date().toISOString(), amt, ...pm3(d.mode) }] });
     closeSheet(); render(); toast(L('जमा हो गया', 'Payment saved') + ' · ' + fmt(amt));
   }
   if (kind === 'gst') {
@@ -2307,7 +2343,7 @@ async function onSubmit(ev) {
     if (!(amt > 0)) return formErr(f, L('रकम सही लिखें', 'Enter a valid amount'));
     const sh = S.sheet, key = route().q.get('d') || todayKey();
     const at = key === todayKey() ? new Date().toISOString() : new Date(key + 'T12:00:00').toISOString();
-    const x = sh.id ? { ...S.expenses.find((e) => e.id === sh.id), amt, note: (d.note || '').trim() } : { id: db.newId(), at, amt, note: (d.note || '').trim(), kind: sh.k };
+    const x = sh.id ? { ...S.expenses.find((e) => e.id === sh.id), amt, note: (d.note || '').trim(), ...(d.from ? { from: d.from } : {}) } : { id: db.newId(), at, amt, note: (d.note || '').trim(), kind: sh.k, ...(d.from ? { from: d.from } : {}) };
     await putRec('expenses', x); S.galla = {};
     closeSheet(); render(); toast(L('सेव हो गया', 'Saved'));
   }
@@ -2527,6 +2563,16 @@ const ACT = {
   },
   'onl-start': async () => { if (!pro('online')) return; S.set.online = { on: true, open: true, home: true, pick: true, min: 0, note: '', ...(S.set.online || {}) }; await saveSet(); const ok = await onlinePublish(); render(); if (ok && !PUSH.st) toast(L('✓ लिंक बन गया — अब घंटी चालू कर लें', '✓ Link ready — now turn on alerts')); },
   'onl-set': async (t) => { const k = t.dataset.k, o = { ...onl() }; o[k] = o[k] === false; if (o.home === false && o.pick === false) o[k === 'home' ? 'pick' : 'home'] = true; S.set.online = o; await saveSet(); render(); onlinePublish(true); },
+  'onl-out': async (t) => { const it = S.items.find((x) => x.id === t.dataset.id); if (!it) return; await putRec('items', { ...it, out: it.out === todayKey() ? '' : todayKey() }); render(); onlineSoon(); },
+  'xn-chip': (t) => { const i = document.getElementById('xn'); if (i) { i.value = t.dataset.v; i.focus(); } },
+  'dbk-now': () => driveBackup(false),
+  'dbk-list': async () => {
+    if (!CL.st) return toast(L('पहले Google से लॉगिन करें', 'Log in with Google first'));
+    toast(L('Drive से सूची ला रहे हैं…', 'Loading list from Drive…'));
+    try { const r = await cloud.srv('bklist', { tok: await cloud.token() }); if (!r || !r.ok) return toast(srvErr(r && r.error)); openSheet({ type: 'dbk', list: r.list || [] }); } catch { toast(L('नेट देखें', 'Check internet')); }
+  },
+  'dbk-get': (t) => openSheet({ type: 'confirm', title: L('यह बैकअप वापस लाएँ?', 'Restore this backup?'), text: esc(t.dataset.n) + ' — ' + L('अभी का कोई डाटा नहीं मिटेगा, सिर्फ़ जो नहीं है वो जुड़ेगा', 'Nothing current is deleted; only missing records are added'),
+    run: async () => { try { const r = await cloud.srv('bkget', { tok: await cloud.token(), id: t.dataset.id }); if (!r || !r.ok) return toast(srvErr(r && r.error)); const data = JSON.parse(r.data); if (!data || data.app !== 'dukandar-diary') return toast(L('फ़ाइल सही नहीं', 'Bad file')); const n = await db.importMerge(data); for (const k of db.DATA) S[k] = await db.all(k); S.galla = {}; closeSheet(); toast(L(`${n} चीज़ें वापस आईं`, `${n} items restored`)); go(homeRoute()); } catch { toast(L('वापस नहीं ला पाए — नेट देखें', 'Could not restore — check internet')); } } }),
   'onl-item': async (t) => { const it = S.items.find((x) => x.id === t.dataset.id); if (!it) return; await putRec('items', { ...it, web: it.web === false }); render(); onlineSoon(); },
   'onl-pub': () => onlinePublish(),
   'onl-share': () => waOpen('', isDist() ? L(`नमस्ते! अब ${shopName()} से माल मोबाइल पर मँगाएँ 📲\nसामान और मात्रा चुनें, भेजें — माल पहुँचा देंगे।\n👉 ${orderLink()}`, `Order from ${shopName()} on your phone: ${orderLink()}`) : L(`🛒 ${shopName()} — अब मोबाइल से ऑर्डर करें!\nसामान चुनें, ऑर्डर भेजें — ${onl().home !== false ? 'घर पर पहुँचा देंगे' : 'हम तैयार रखेंगे'} 🙏\n👉 ${orderLink()}`, `🛒 ${shopName()} — order on your phone: ${orderLink()}`)),
@@ -2676,7 +2722,7 @@ const ACT = {
   'stmt-img': () => openSheet({ type: 'billimg', cid: route().id }),
   'bdisc-type': (t) => { S.bill.dtype = t.dataset.k; render(); },
   'rem-toggle': async (t) => { const k = t.dataset.k, c = remCfg(S.set); S.set.rem = { ...(S.set.rem || {}), [k]: { ...((S.set.rem || {})[k] || {}), on: !c[k].on } }; await saveSet(); render(); },
-  'rem-ack': async () => { NOTE.ack = { day: todayKey(), ids: [...ackIds(), ...dueNow(todayRems(), Date.now(), ackIds()).map((r) => r.id)] }; await db.putLocal('ack', NOTE.ack); render(); },
+  'rem-ack': async () => { NOTE.ack = { day: todayKey(), ids: [...ackIds(), ...dueNow(todayRems(), Date.now(), ackIds()).map((r) => r.id.split('@')[0])] }; await db.putLocal('ack', NOTE.ack); render(); notifyTick(); },
   'rem-perm': async () => {
     if (!('Notification' in window)) { toast(L('इस फ़ोन/ब्राउज़र में सूचना नहीं चलती', 'Notifications not supported here')); return; }
     const p = await Notification.requestPermission(); render();
