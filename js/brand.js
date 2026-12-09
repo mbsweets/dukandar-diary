@@ -161,7 +161,7 @@ export async function billImage(o) {
   const [, logo, sign] = await Promise.all([fontsReady(), loadImg(o.logo), loadImg(o.sign)]);
   const mc = document.createElement('canvas').getContext('2d'), nameW = QX - 190 - P;
   font(mc, 600, 32);
-  const est = 1500 + b.lines.reduce((h, l, i) => h + 110 + (wrap(mc, `${i + 1}. ${l.name}`, nameW).length - 1) * 42, 0) + (sign ? 200 : 0);
+  const est = 1700 + b.lines.reduce((h, l, i) => h + 110 + (l.sub ? 36 : 0) + (wrap(mc, `${i + 1}. ${l.name}`, nameW).length - 1) * 42, 0) + (sign ? 200 : 0);
   const H = Math.min(15000, est);
   const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
   const ctx = cv.getContext('2d'); ctx.textBaseline = 'alphabetic';
@@ -172,7 +172,7 @@ export async function billImage(o) {
   const inset = card ? 28 : 0, lx = P + inset, tx = logo ? lx + 182 : lx, tw = W - tx - P - inset;
   font(ctx, 700, 50, true); const nameL = wrap(ctx, o.shop.name, tw);
   font(ctx, 400, 29); const addrL = o.shop.addr ? wrap(ctx, o.shop.addr, tw) : [];
-  const blockH = nameL.length * 58 + addrL.length * 40 + (o.shop.phone ? 40 : 0);
+  const blockH = nameL.length * 58 + addrL.length * 40 + (o.shop.phone ? 40 : 0) + (o.shop.fssai ? 38 : 0);
   const hh = Math.max(logo ? 230 : 0, blockH + 80);
   if (plain) { ctx.fillStyle = '#111111'; ctx.fillRect(P, hh - 6, W - 2 * P, 5); }
   else if (card) {
@@ -191,24 +191,26 @@ export async function billImage(o) {
   font(ctx, 700, 50, true); nameL.forEach((l) => { text(ctx, l, tx, y, 'left', T.headText); y += 58; });
   y -= 14; font(ctx, 400, 29);
   addrL.forEach((l) => { text(ctx, l, tx, y, 'left', T.headText); y += 40; });
-  if (o.shop.phone) text(ctx, L('फ़ोन: ', 'Phone: ') + o.shop.phone, tx, y, 'left', T.headText);
+  if (o.shop.phone) { text(ctx, L('फ़ोन: ', 'Phone: ') + o.shop.phone, tx, y, 'left', T.headText); y += 38; }
+  if (o.shop.fssai) { font(ctx, 400, 26); text(ctx, 'FSSAI: ' + o.shop.fssai, tx, y, 'left', T.headText); }
   y = hh + (T.stripe ? 10 : 0) + 34;
 
   // बिल नं., तारीख़
-  font(ctx, 700, 48, true); text(ctx, o.sample ? L('बिल (नमूना)', 'Bill (sample)') : L('बिल', 'Bill'), P, y + 50, 'left', T.acc);
-  font(ctx, 700, 30); text(ctx, L('बिल नं. ', 'Bill no. ') + b.no, W - P, y + 32, 'right', T.ink);
+  font(ctx, 700, 48, true); text(ctx, o.title || (o.sample ? L('बिल (नमूना)', 'Bill (sample)') : L('बिल', 'Bill')), P, y + 50, 'left', T.acc);
+  font(ctx, 700, 30); text(ctx, (o.noLabel || L('बिल नं. ', 'Bill no. ')) + b.no, W - P, y + 32, 'right', T.ink);
   font(ctx, 400, 26); text(ctx, fmtDate(b.at), W - P, y + 68, 'right', T.muted);
   y += 96;
 
   // ग्राहक
   if (o.cust) {
-    round(ctx, P, y, W - 2 * P, 118, 18, T.soft, T.line);
+    round(ctx, P, y, W - 2 * P, o.extra ? 156 : 118, 18, T.soft, T.line);
     font(ctx, 600, 24); text(ctx, L('ग्राहक', 'Customer'), P + 26, y + 40, 'left', T.muted);
     let phW = 0;
     if (o.cust.phone) { font(ctx, 400, 28); phW = ctx.measureText(o.cust.phone).width + 30; text(ctx, o.cust.phone, W - P - 26, y + 86, 'right', T.ink); }
     font(ctx, 700, 36); text(ctx, fit(ctx, o.cust.name, W - 2 * P - 52 - phW), P + 26, y + 86, 'left', T.ink);
-    y += 148;
-  }
+    if (o.extra) { font(ctx, 600, 28); text(ctx, o.extra, P + 26, y + 132, 'left', T.acc); }
+    y += o.extra ? 186 : 148;
+  } else if (o.extra) { font(ctx, 600, 30); text(ctx, o.extra, P, y + 20, 'left', T.acc); y += 50; }
 
   // सामान की सूची
   font(ctx, 700, 26);
@@ -221,6 +223,7 @@ export async function billImage(o) {
     font(ctx, 400, 30); text(ctx, `${qtyTxt(l.qty)}${l.unit ? ' ' + l.unit : ''}`, QX, fy, 'right', T.ink);
     const per = l.per || 1; font(ctx, 400, per === 100 ? 23 : 28); text(ctx, per === 100 ? rateTxt(l.rate, l.unit, 100) : fmt(l.rate), RX, fy, 'right', T.muted);
     font(ctx, 700, 31); text(ctx, fmt(lineAmt(l)), W - P, fy, 'right', T.ink);
+    if (l.sub) { yy += 36; font(ctx, 600, 24); text(ctx, l.sub, P + 30, yy, 'left', l.subColor || T.muted); }
     y = yy + 24; ctx.fillStyle = T.line; ctx.fillRect(P, y, W - 2 * P, 2); y += 2;
   });
 
@@ -229,11 +232,21 @@ export async function billImage(o) {
   font(ctx, 600, 26); text(ctx, `${b.lines.length} ${L('सामान', 'items')}`, P, y + 34, 'left', T.muted);
   font(ctx, 700, 38, true); text(ctx, L('कुल', 'Total'), bx, y + 36, 'left', T.ink);
   font(ctx, 800, 46, true); text(ctx, fmt(b.total), W - P, y + 38, 'right', T.ink); y += 66;
-  const ud = b.pay === 'udhar';
-  const pl = ud ? L('उधार — खाते में जुड़ा', 'On credit — added to account') : b.pay === 'upi' ? L('UPI से मिला ✓', 'Paid by UPI ✓') : L('नकद मिला ✓', 'Paid in cash ✓');
-  round(ctx, bx - 22, y, W - P - bx + 22, 84, 16, ud ? '#F6E1DD' : '#E3F1E8');
-  font(ctx, 700, 32, true); text(ctx, pl, bx, y + 54, 'left', ud ? '#A6332E' : '#2F6F4E'); y += 96;
-  if (ud && Number.isFinite(o.bal)) { font(ctx, 600, 28); text(ctx, L('खाते में कुल बाकी: ', 'Total due in account: ') + fmt(o.bal), W - P, y + 30, 'right', '#A6332E'); y += 48; }
+  if (Number.isFinite(o.paid)) {
+    font(ctx, 600, 31); text(ctx, L('जमा', 'Paid'), bx, y + 32, 'left', T.ink); text(ctx, fmt(o.paid), W - P, y + 32, 'right', '#2F6F4E'); y += 58;
+    if (o.khata) { text(ctx, L('उधार खाते में', 'Added to credit'), bx, y + 32, 'left', T.ink); text(ctx, fmt(o.khata), W - P, y + 32, 'right', '#A6332E'); y += 58; }
+    const due = b.total - o.paid - (o.khata || 0);
+    round(ctx, bx - 22, y, W - P - bx + 22, 88, 16, due > 0 ? '#F6E1DD' : '#E3F1E8');
+    font(ctx, 700, 36, true); text(ctx, due > 0 ? L('बाकी', 'Balance') : L('पूरा भुगतान ✓', 'Fully paid ✓'), bx, y + 58, 'left', due > 0 ? '#A6332E' : '#2F6F4E');
+    if (due > 0) { font(ctx, 800, 42, true); text(ctx, fmt(due), W - P - 22, y + 60, 'right', '#A6332E'); }
+    y += 100;
+  } else {
+    const ud = b.pay === 'udhar';
+    const pl = ud ? L('उधार — खाते में जुड़ा', 'On credit — added to account') : b.pay === 'upi' ? L('UPI से मिला ✓', 'Paid by UPI ✓') : L('नकद मिला ✓', 'Paid in cash ✓');
+    round(ctx, bx - 22, y, W - P - bx + 22, 84, 16, ud ? '#F6E1DD' : '#E3F1E8');
+    font(ctx, 700, 32, true); text(ctx, pl, bx, y + 54, 'left', ud ? '#A6332E' : '#2F6F4E'); y += 96;
+  }
+  if (b.pay === 'udhar' && Number.isFinite(o.bal)) { font(ctx, 600, 28); text(ctx, L('खाते में कुल बाकी: ', 'Total due in account: ') + fmt(o.bal), W - P, y + 30, 'right', '#A6332E'); y += 48; }
   if (o.shop.vpa && b.pay !== 'cash') { font(ctx, 600, 27); text(ctx, 'UPI: ' + o.shop.vpa, W - P, y + 30, 'right', T.muted); y += 46; }
 
   // सिग्नेचर

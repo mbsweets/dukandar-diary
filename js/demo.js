@@ -39,5 +39,17 @@ export function demoData(now = Date.now()) {
   const key = `${yday.getFullYear()}-${String(yday.getMonth() + 1).padStart(2, '0')}-${String(yday.getDate()).padStart(2, '0')}`;
   const days = [{ id: key, counted: 640000, moved: 500000, closedAt: at(1, 21), demo: true }];
   const expenses = [{ id: 'dx1', at: at(0, 10), amt: 3000, note: 'चाय', kind: 'shop', demo: true }, { id: 'dx2', at: at(0, 11), amt: 50000, note: 'घर का राशन', kind: 'home', demo: true }];
-  return { customers, entries, items, bills, days, expenses, billNo: b };
+  const dk = (n) => { const d = new Date(now + n * DAY); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+  const OL = (iid, qty, date) => ({ ...L(iid, qty), ...(date ? { date } : {}) });
+  const orders = [
+    { id: 'do1', no: 1, cid: 'd2', at: at(2, 10), day: dk(0), time: '17:00', note: 'घर पर पहुँचाना', items: [OL('i2', 10), OL('i1', 4)], pays: [{ id: 'dp1', at: at(2, 10), amt: 50000, mode: 'cash' }], demo: true },
+    { id: 'do2', no: 2, cid: 'd4', at: at(1, 12), day: dk(3), time: '10:00', note: 'शादी — 300 लोग', items: [OL('i4', 60), OL('i10', 40, dk(4)), OL('i3', 15, dk(4))], pays: [{ id: 'dp2', at: at(1, 12), amt: 100000, mode: 'upi' }], demo: true },
+    { id: 'do3', no: 3, cid: 'd6', at: at(3, 9), day: dk(-1), time: '', note: '', items: [OL('i5', 10)], pays: [], demo: true }
+  ];
+  const suppliers = [{ id: 'ds1', name: 'अग्रवाल ट्रेडर्स', phone: '', createdAt: at(30), demo: true }, { id: 'ds2', name: 'पारले एजेंसी', phone: '', createdAt: at(30), demo: true }];
+  const stx = [
+    { id: 'dt1', sid: 'ds1', kind: 'buy', amt: 2500000, note: 'आटा, चीनी, दाल', at: at(6, 11), demo: true }, { id: 'dt2', sid: 'ds1', kind: 'pay', amt: 1000000, from: 'upi', at: at(3, 11), demo: true },
+    { id: 'dt3', sid: 'ds2', kind: 'buy', amt: 480000, note: 'बिस्कुट', at: at(1, 16), demo: true }
+  ];
+  return { customers, entries, items, bills, days, expenses, orders, suppliers, stx, billNo: b };
 }

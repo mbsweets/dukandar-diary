@@ -30,9 +30,9 @@ export function addDays(key, n) {
   return dayKey(new Date(y, m - 1, d + n));
 }
 
-const blank = () => ({ cashSales: 0, upiSales: 0, udharSales: 0, billCount: 0, cashCollect: 0, upiCollect: 0, shopExp: 0, homeExp: 0, upIn: 0, upOut: 0, firstBillAt: null });
+const blank = () => ({ cashSales: 0, upiSales: 0, udharSales: 0, billCount: 0, cashCollect: 0, upiCollect: 0, shopExp: 0, homeExp: 0, upIn: 0, upOut: 0, cashOrder: 0, upiOrder: 0, supCash: 0, supUpper: 0, supUpi: 0, firstBillAt: null });
 /** हर दिन का जोड़ एक ही बार में (तेज़)। */
-export function dayIndex({ bills = [], entries = [], expenses = [] }) {
+export function dayIndex({ bills = [], entries = [], expenses = [], orders = [], stx = [] }) {
   const idx = new Map();
   const get = (at) => { const k = dayKey(at); if (!idx.has(k)) idx.set(k, blank()); return idx.get(k); };
   for (const b of bills) {
@@ -48,9 +48,13 @@ export function dayIndex({ bills = [], entries = [], expenses = [] }) {
     const k = { home: 'homeExp', 'up-in': 'upIn', 'up-out': 'upOut' }[x.kind] || 'shopExp';
     get(x.at)[k] += x.amt;
   }
+  // ऑर्डर का एडवांस/बाकी पैसा (उधार खाते में डाला हुआ नहीं)
+  for (const o of orders) if (!o.del) for (const p of o.pays || []) if (p.mode !== 'khata') get(p.at)[p.mode === 'upi' ? 'upiOrder' : 'cashOrder'] += p.amt;
+  // सप्लायर को दिया
+  for (const t of stx) if (!t.del && t.kind === 'pay') get(t.at)[t.from === 'upper' ? 'supUpper' : t.from === 'upi' ? 'supUpi' : 'supCash'] += t.amt;
   return idx;
 }
-const netOf = (d) => d.cashSales + d.cashCollect - d.shopExp - d.homeExp;
+const netOf = (d) => d.cashSales + d.cashCollect + d.cashOrder - d.shopExp - d.homeExp - d.supCash;
 
 /**
  * एक दिन का पूरा गल्ला।
@@ -77,7 +81,7 @@ export function dayCash(key, data) {
   return {
     key, opening, ...d, sales: d.cashSales + d.upiSales + d.udharSales, expected, counted,
     diff: counted === null ? null : counted - expected,
-    moved: day ? day.moved || 0 : 0, closed: !!(day && day.closedAt), upiTotal: d.upiSales + d.upiCollect,
+    moved: day ? day.moved || 0 : 0, closed: !!(day && day.closedAt), upiTotal: d.upiSales + d.upiCollect + d.upiOrder,
     noBase: !base
   };
 }
@@ -88,6 +92,7 @@ export function upperBal(data) {
   let bal = cash ? cash.upper || 0 : 0;
   for (const x of data.days || []) if (x.closedAt && x.id >= from) bal += x.moved || 0;
   for (const x of data.expenses || []) if (!x.del && dayKey(x.at) >= from) bal += x.kind === 'up-in' ? x.amt : x.kind === 'up-out' ? -x.amt : 0;
+  for (const t of data.stx || []) if (!t.del && t.kind === 'pay' && t.from === 'upper' && dayKey(t.at) >= from) bal -= t.amt;
   return bal;
 }
 
@@ -108,7 +113,7 @@ export function billText(bill, { shop, phone, name, lang = 'hi' }) {
   const lines = bill.lines.map((l) => `${l.name} ${qtyTxt(l.qty)}${l.unit ? ' ' + l.unit : ''} × ${(l.per || 1) === 100 ? rateTxt(l.rate, l.unit, 100) : fmt(l.rate)} = ${fmt(lineAmt(l))}`);
   return [
     `*${shop}*` + (phone ? ` · ${phone}` : ''),
-    `${en ? 'Bill' : 'बिल'} #${bill.no} · ${d.toLocaleDateString('en-IN')} ${d.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}` + (name ? ` · ${name}` : ''),
+    `${en ? 'Bill' : 'बिल'} #${bill.no} · ${d.toLocaleDateString('en-IN')} ${d.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}` + (name ? ` · ${name}` : '') + (bill.table ? ` · ${en ? 'Table' : 'टेबल'} ${bill.table}` : ''),
     '',
     ...lines,
     '',

@@ -29,6 +29,8 @@ with sync_playwright() as p:
     check(pg.locator('[data-err]').inner_text() != '', 'गलत मोबाइल नंबर पकड़ा गया')
     pg.fill('#sp', '+91 98765 01203')
     pg.click('button[type=submit]')
+    check('कैटेगरी चुनें' in pg.inner_text('[data-err]'), 'कैटेगरी चुने बिना आगे नहीं')
+    pg.check('input[name=cat][value=kirana]', force=True); pg.click('button[type=submit]')
     pg.wait_for_selector('text=दुकान की पहचान')
     check('कदम 1/3' in pg.inner_text('main'), 'सेटअप के बाद पहली बार वाले कदम')
     pg.click('[data-act="wgo"]:has-text("आगे")'); pg.wait_for_selector('#cs')
@@ -99,7 +101,7 @@ with sync_playwright() as p:
     check(pg.locator('a.tab').count() == 2, 'उधार मोड में सिर्फ़ 2 टैब')
     pg.click('[data-act="set-mode"][data-k="full"]')
     pg.wait_for_timeout(200)
-    check(pg.locator('a.tab').count() == 5, 'पूरी दुकान में 5 टैब')
+    check(pg.locator('a.tab').count() == 6, 'पूरी दुकान में 6 टैब')
 
     pg.goto(BASE + '#/entry'); pg.wait_for_selector('[data-in="eq"]')
     pg.fill('[data-in="eq"]', 'रमे')

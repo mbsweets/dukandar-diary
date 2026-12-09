@@ -18,7 +18,7 @@ with sync_playwright() as p:
     pg.on('pageerror', lambda e: errs.append(str(e)))
     pg.on('console', lambda m: m.type == 'error' and errs.append(m.text))
     pg.goto(BASE); pg.wait_for_selector('text=आगे बढ़ें')
-    pg.click('text=आगे बढ़ें'); pg.fill('#sn', 'गुप्ता स्टोर'); pg.click('button[type=submit]')
+    pg.click('text=आगे बढ़ें'); pg.fill('#sn', 'गुप्ता स्टोर'); pg.check('input[name=cat][value=kirana]', force=True); pg.click('button[type=submit]')
     pg.wait_for_selector('text=दुकान की पहचान'); pg.click('[data-act="wgo"]:has-text("आगे")')
     pg.fill('#cs', '0'); pg.click('[data-form="cashstart"] button[type=submit]'); pg.wait_for_selector('text=अपना सामान जोड़ें')
     pg.click('[data-act="welcome-done"]')

@@ -2,9 +2,9 @@
 // IndexedDB न मिले (प्राइवेट मोड आदि) तो मेमोरी में चलता है और ऐप बता देता है।
 
 const NAME = 'dukandar-diary';
-const VERSION = 2;
-const STORES = { kv: 'k', customers: 'id', entries: 'id', ops: 'id', items: 'id', bills: 'id', expenses: 'id', days: 'id' };
-export const DATA = ['customers', 'entries', 'items', 'bills', 'expenses', 'days'];
+const VERSION = 3;
+const STORES = { kv: 'k', customers: 'id', entries: 'id', ops: 'id', items: 'id', bills: 'id', expenses: 'id', days: 'id', orders: 'id', suppliers: 'id', stx: 'id' };
+export const DATA = ['customers', 'entries', 'items', 'bills', 'expenses', 'days', 'orders', 'suppliers', 'stx'];
 
 let db = null;
 let mem = null;
