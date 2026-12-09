@@ -106,3 +106,26 @@ label.lbl{font-size:.9rem;font-weight:700;color:#3D4352;display:block;margin-bot
 .line:last-child{border-bottom:0}
 .sumrow{display:flex;justify-content:space-between;padding:.35rem 0;font-size:.95rem}
 .sumrow b{font-family:Baloo,Mukta}
+.btn.plain{border-color:transparent;background:transparent;color:var(--ink)}
+.seg.units{display:flex;flex-wrap:wrap}
+.seg.units label{flex:1 1 0;min-width:3.4rem}
+.seg.units input{position:absolute;opacity:0;pointer-events:none}
+.seg.units span{display:flex;align-items:center;justify-content:center;min-height:2.6rem;border-radius:11px;font-weight:700;color:#3D4352;cursor:pointer}
+.seg.units input:checked+span{background:var(--ink);color:#fff}
+.seg.units input:focus-visible+span{outline:2px solid var(--gold);outline-offset:1px}
+.ph-box{display:inline-flex;align-items:center;justify-content:center;width:5rem;height:5rem;border:2px dashed var(--line-2);border-radius:14px;color:var(--muted);font-size:.8rem;text-align:center;flex:none}
+.theme-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.5rem}
+.theme-sw{display:flex;flex-direction:column;align-items:center;gap:.3rem;padding:.45rem .3rem;border:2px solid var(--line);border-radius:14px;background:var(--card);font-weight:700;font-size:.85rem;color:#3D4352}
+.theme-sw span{display:block;width:100%;height:1.6rem;border-radius:8px}
+.theme-sw small{font-size:.68rem;font-weight:600;color:var(--muted);margin-top:-.2rem}
+.theme-sw.on{border-color:var(--ink);box-shadow:0 0 0 2px var(--ink) inset}
+.theme-grid.small .theme-sw{padding:.3rem;font-size:.78rem}.theme-grid.small .theme-sw span{height:1rem}
+.color-dot{width:2.6rem;height:2.6rem;border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 1px var(--line-2);flex:none}
+.color-dot.on{box-shadow:0 0 0 3px var(--ink)}
+.logo-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.5rem}
+.logo-grid button{border:2px solid var(--line);border-radius:16px;background:var(--card);padding:.4rem;aspect-ratio:1}
+.logo-grid button.on{border-color:var(--ink);box-shadow:0 0 0 2px var(--ink) inset}
+.logo-grid canvas{width:100%;height:100%;display:block}
+.bill-prev{max-height:52vh;overflow:auto;border:1px solid var(--line-2);border-radius:14px;background:#fff;min-height:8rem}
+.bill-prev img{width:100%;display:block;transition:opacity .2s}
+#sigpad{width:100%;height:auto;aspect-ratio:900/320;background:#fff;border:2px dashed var(--line-2);border-radius:14px;touch-action:none;display:block}

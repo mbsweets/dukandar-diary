@@ -1,0 +1,268 @@
+// दुकान की पहचान: लोगो बनाना, सिग्नेचर साफ़ करना, और लोगो-सिग्नेचर वाली बिल की फ़ोटो (canvas)।
+import { fmt } from './money.js';
+import { lineAmt, rateTxt } from './shop.js';
+
+const HEAD = "Baloo, 'Baloo 2', Mukta, 'Noto Sans Devanagari', sans-serif";
+const BODY = "Mukta, 'Noto Sans Devanagari', 'Nirmala UI', sans-serif";
+const font = (ctx, w, px, head) => { ctx.font = `${w} ${px}px ${head ? HEAD : BODY}`; };
+const text = (ctx, s, x, y, align, color) => { ctx.textAlign = align || 'left'; ctx.fillStyle = color; ctx.fillText(String(s), x, y); };
+
+export function fontsReady() {
+  try {
+    if (!document.fonts || !document.fonts.load) return Promise.resolve();
+    return Promise.all(['400 30px Mukta', '600 30px Mukta', '700 30px Mukta', '700 40px Baloo', '800 40px Baloo'].map((f) => document.fonts.load(f, 'अA₹'))).then(() => {}, () => {});
+  } catch (e) { return Promise.resolve(); }
+}
+export const loadImg = (src) => new Promise((res) => { if (!src) return res(null); const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = src; });
+
+function round(ctx, x, y, w, h, r, fill, stroke, lw = 2) {
+  ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+  if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+  if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lw; ctx.stroke(); }
+}
+function fit(ctx, s, maxW) {
+  s = String(s ?? '');
+  if (ctx.measureText(s).width <= maxW) return s;
+  const a = Array.from(s);
+  while (a.length > 1 && ctx.measureText(a.join('') + '…').width > maxW) a.pop();
+  return a.join('') + '…';
+}
+function wrap(ctx, s, maxW) {
+  const words = [], lines = []; let cur = '';
+  String(s ?? '').split(' ').forEach((w) => {
+    if (!w || ctx.measureText(w).width <= maxW) { words.push(w); return; }
+    let part = ''; for (const ch of Array.from(w)) { if (part && ctx.measureText(part + ch).width > maxW) { words.push(part); part = ''; } part += ch; }
+    if (part) words.push(part);
+  });
+  for (const w of words) { if (!w) continue; const t = cur ? cur + ' ' + w : w; if (!cur || ctx.measureText(t).width <= maxW) cur = t; else { lines.push(cur); cur = w; } }
+  if (cur) lines.push(cur);
+  return lines.length ? lines : [''];
+}
+
+// ---------- लोगो ----------
+export const LOGO_COLORS = {
+  maroon: ['#7A1F1F', '#FFF4DC', '#F4C46B'], blue: ['#1C3D6E', '#FFFFFF', '#F4C46B'], green: ['#14633A', '#FFFFFF', '#BFE3C9'],
+  saffron: ['#D9601A', '#FFFFFF', '#FFE2A8'], purple: ['#5B2A86', '#FFFFFF', '#F4C46B'], black: ['#1D1D1F', '#F4C46B', '#F4C46B']
+};
+export const LOGO_DESIGNS = ['circle', 'square', 'ring', 'awning', 'diamond', 'hex'];
+
+/** दुकान के नाम से 1-2 अक्षर: "MB Sweets" → "MB", "Gupta General Store" → "GG", "गुप्ता स्टोर" → "गु" */
+export function defaultLetters(name) {
+  const w = String(name || '').trim().split(/\s+/).filter(Boolean);
+  if (!w.length) return 'D';
+  if (/^[A-Za-z]/.test(w[0])) return /^[A-Z]{2,3}$/.test(w[0]) ? w[0] : w.slice(0, 2).map((x) => x[0].toUpperCase()).join('');
+  try { return [...new Intl.Segmenter('hi', { granularity: 'grapheme' }).segment(w[0])][0].segment; } catch (e) { return Array.from(w[0]).slice(0, 2).join(''); }
+}
+
+function poly(ctx, pts) { ctx.beginPath(); pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.closePath(); }
+
+export function drawLogo(cv, { design = 'circle', color = 'maroon', text: t = 'D' }) {
+  const ctx = cv.getContext('2d'), s = cv.width, c = s / 2, [bg, fg, ac] = LOGO_COLORS[color] || LOGO_COLORS.maroon;
+  ctx.clearRect(0, 0, s, s);
+  let tc = fg, maxW = s * 0.62, cy = c;
+  if (design === 'circle') {
+    ctx.beginPath(); ctx.arc(c, c, s * 0.48, 0, Math.PI * 2); ctx.fillStyle = bg; ctx.fill();
+    ctx.beginPath(); ctx.arc(c, c, s * 0.41, 0, Math.PI * 2); ctx.strokeStyle = ac; ctx.lineWidth = s * 0.018; ctx.stroke();
+  } else if (design === 'square') {
+    round(ctx, s * 0.03, s * 0.03, s * 0.94, s * 0.94, s * 0.22, bg);
+    ctx.fillStyle = ac; ctx.fillRect(c - s * 0.14, s * 0.76, s * 0.28, s * 0.035); cy = c - s * 0.03;
+  } else if (design === 'ring') {
+    ctx.beginPath(); ctx.arc(c, c, s * 0.45, 0, Math.PI * 2); ctx.fillStyle = '#FFFFFF'; ctx.fill(); ctx.strokeStyle = bg; ctx.lineWidth = s * 0.07; ctx.stroke();
+    ctx.beginPath(); ctx.arc(c, c, s * 0.355, 0, Math.PI * 2); ctx.strokeStyle = ac; ctx.lineWidth = s * 0.012; ctx.stroke();
+    tc = bg; maxW = s * 0.56;
+  } else if (design === 'awning') {
+    round(ctx, s * 0.04, s * 0.1, s * 0.92, s * 0.86, s * 0.12, bg);
+    const n = 6, w = (s * 0.92) / n, top = s * 0.1, h = s * 0.2;
+    for (let i = 0; i < n; i++) {
+      const x = s * 0.04 + i * w;
+      ctx.fillStyle = i % 2 ? fg : ac;
+      ctx.beginPath(); ctx.moveTo(x, top + (i === 0 ? s * 0.12 : 0)); ctx.lineTo(x + w, top + (i === n - 1 ? s * 0.12 : 0));
+      ctx.lineTo(x + w, top + h); ctx.arc(x + w / 2, top + h, w / 2, 0, Math.PI); ctx.closePath(); ctx.fill();
+    }
+    cy = s * 0.63; maxW = s * 0.7;
+  } else if (design === 'diamond') {
+    ctx.save(); ctx.translate(c, c); ctx.rotate(Math.PI / 4); round(ctx, -s * 0.33, -s * 0.33, s * 0.66, s * 0.66, s * 0.08, bg); ctx.restore();
+    ctx.save(); ctx.translate(c, c); ctx.rotate(Math.PI / 4); round(ctx, -s * 0.28, -s * 0.28, s * 0.56, s * 0.56, s * 0.06, null, ac, s * 0.012); ctx.restore();
+    maxW = s * 0.48;
+  } else {
+    const r = s * 0.48, pts = [...Array(6)].map((_, i) => [c + r * Math.cos(Math.PI / 6 + (i * Math.PI) / 3), c + r * Math.sin(Math.PI / 6 + (i * Math.PI) / 3)]);
+    poly(ctx, pts); ctx.fillStyle = bg; ctx.fill();
+    const r2 = s * 0.41; poly(ctx, [...Array(6)].map((_, i) => [c + r2 * Math.cos(Math.PI / 6 + (i * Math.PI) / 3), c + r2 * Math.sin(Math.PI / 6 + (i * Math.PI) / 3)]));
+    ctx.strokeStyle = ac; ctx.lineWidth = s * 0.014; ctx.stroke(); maxW = s * 0.56;
+  }
+  let px = s * (Array.from(t).length <= 2 ? 0.44 : 0.34);
+  font(ctx, 800, px, true);
+  while (px > 10 && ctx.measureText(t).width > maxW) { px -= 2; font(ctx, 800, px, true); }
+  const m = ctx.measureText(t), asc = m.actualBoundingBoxAscent || px * 0.7, desc = m.actualBoundingBoxDescent || 0;
+  text(ctx, t, c, cy + (asc - desc) / 2, 'center', tc);
+}
+
+// ---------- फ़ोटो से लोगो / सिग्नेचर ----------
+const fileImg = (file) => new Promise((res, rej) => { const u = URL.createObjectURL(file); const im = new Image(); im.onload = () => { URL.revokeObjectURL(u); res(im); }; im.onerror = () => { URL.revokeObjectURL(u); rej(new Error('img')); }; im.src = u; });
+
+/** कोई भी फ़ोटो → 256×256 लोगो (पूरी तस्वीर अंदर, कटे नहीं)। */
+export async function logoFromFile(file) {
+  const im = await fileImg(file), s = 256, cv = document.createElement('canvas'); cv.width = cv.height = s;
+  const k = Math.min(s / im.width, s / im.height), w = im.width * k, h = im.height * k;
+  cv.getContext('2d').drawImage(im, (s - w) / 2, (s - h) / 2, w, h);
+  return cv.toDataURL('image/png');
+}
+
+/** खाली किनारे काटो (पारदर्शी हिस्सा)। */
+export function trimCanvas(cv, pad = 12) {
+  const ctx = cv.getContext('2d'), { width: W, height: H } = cv, d = ctx.getImageData(0, 0, W, H).data;
+  let x0 = W, y0 = H, x1 = -1, y1 = -1;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (d[(y * W + x) * 4 + 3] > 20) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  if (x1 < 0) return null;
+  x0 = Math.max(0, x0 - pad); y0 = Math.max(0, y0 - pad); x1 = Math.min(W - 1, x1 + pad); y1 = Math.min(H - 1, y1 + pad);
+  const out = document.createElement('canvas'); out.width = x1 - x0 + 1; out.height = y1 - y0 + 1;
+  out.getContext('2d').drawImage(cv, x0, y0, out.width, out.height, 0, 0, out.width, out.height);
+  return out;
+}
+
+/** काग़ज़ पर किए साइन की फ़ोटो → सफ़ेद हिस्सा हटाकर साफ़ नीली स्याही। */
+export async function signFromFile(file) {
+  const im = await fileImg(file), k = Math.min(1, 900 / im.width, 400 / im.height);
+  const cv = document.createElement('canvas'); cv.width = Math.round(im.width * k); cv.height = Math.round(im.height * k);
+  const ctx = cv.getContext('2d'); ctx.drawImage(im, 0, 0, cv.width, cv.height);
+  const img = ctx.getImageData(0, 0, cv.width, cv.height), d = img.data;
+  let sum = 0; for (let i = 0; i < d.length; i += 4) sum += 0.3 * d[i] + 0.59 * d[i + 1] + 0.11 * d[i + 2];
+  const paper = sum / (d.length / 4), cut = Math.min(200, paper - 45);
+  for (let i = 0; i < d.length; i += 4) {
+    const l = 0.3 * d[i] + 0.59 * d[i + 1] + 0.11 * d[i + 2];
+    if (l > cut) d[i + 3] = 0; else { d[i] = 16; d[i + 1] = 32; d[i + 2] = 74; d[i + 3] = Math.min(255, Math.round((cut - l) * 4)); }
+  }
+  ctx.putImageData(img, 0, 0);
+  const t = trimCanvas(cv);
+  if (!t) throw new Error('empty');
+  return t.toDataURL('image/png');
+}
+
+// ---------- बिल की फ़ोटो: 6 डिज़ाइन ----------
+export const BILL_THEMES = {
+  maroon: { hi: 'महरून', en: 'Maroon', head: '#5C1620', headText: '#FBEEDD', acc: '#5C1620', soft: '#FAF3E7', line: '#E6D9C6', ink: '#2B1712', muted: '#7A6556', style: 'band' },
+  blue: { hi: 'नीला', en: 'Blue', head: '#1C3D6E', headText: '#FFFFFF', acc: '#1C3D6E', soft: '#EEF3FA', line: '#D5DFEC', ink: '#14213D', muted: '#5B6B85', style: 'gold', stripe: '#F4C46B' },
+  green: { hi: 'हरा', en: 'Green', head: '#14633A', headText: '#FFFFFF', acc: '#14633A', soft: '#EAF5EE', line: '#CFE5D7', ink: '#123222', muted: '#557063', style: 'gold', stripe: '#BFE3C9' },
+  saffron: { hi: 'केसरिया', en: 'Saffron', head: '#B4410E', head2: '#E8891C', headText: '#FFFFFF', acc: '#B4410E', soft: '#FFF3E6', line: '#F1DCC5', ink: '#3A1E0B', muted: '#81604A', style: 'gradient' },
+  purple: { hi: 'बैंगनी', en: 'Purple', head: '#4C1D95', head2: '#7C3AED', headText: '#FFFFFF', acc: '#5B2A86', soft: '#F3EEFA', line: '#E0D5EF', ink: '#231433', muted: '#6E5C82', style: 'card' },
+  plain: { hi: 'सादा (प्रिंट)', en: 'Plain (print)', head: '#FFFFFF', headText: '#111111', acc: '#111111', soft: '#F4F4F4', line: '#D9D9D9', ink: '#111111', muted: '#555555', style: 'plain' }
+};
+
+const W = 1080, P = 56, QX = 650, RX = 838;
+const fmtDate = (iso) => { const d = new Date(iso); return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}, ${d.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}`; };
+const qtyTxt = (q) => (Number.isInteger(q) ? String(q) : String(Math.round(q * 1000) / 1000));
+
+/**
+ * बिल → PNG Blob.
+ * o = { bill, shop: {name, owner, phone, addr, vpa}, cust: {name, phone}|null, bal (उधार के बाद कुल बाकी), logo, sign (dataURL), theme, en, sample }
+ */
+export async function billImage(o) {
+  const T = BILL_THEMES[o.theme] || BILL_THEMES.maroon, b = o.bill, en = !!o.en, L = (h, e) => (en ? e : h);
+  const [, logo, sign] = await Promise.all([fontsReady(), loadImg(o.logo), loadImg(o.sign)]);
+  const mc = document.createElement('canvas').getContext('2d'), nameW = QX - 190 - P;
+  font(mc, 600, 32);
+  const est = 1500 + b.lines.reduce((h, l, i) => h + 110 + (wrap(mc, `${i + 1}. ${l.name}`, nameW).length - 1) * 42, 0) + (sign ? 200 : 0);
+  const H = Math.min(15000, est);
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const ctx = cv.getContext('2d'); ctx.textBaseline = 'alphabetic';
+  ctx.fillStyle = '#FFFFFF'; ctx.fillRect(0, 0, W, H);
+
+  // ऊपर: दुकान
+  const card = T.style === 'card', plain = T.style === 'plain';
+  const inset = card ? 28 : 0, lx = P + inset, tx = logo ? lx + 182 : lx, tw = W - tx - P - inset;
+  font(ctx, 700, 50, true); const nameL = wrap(ctx, o.shop.name, tw);
+  font(ctx, 400, 29); const addrL = o.shop.addr ? wrap(ctx, o.shop.addr, tw) : [];
+  const blockH = nameL.length * 58 + addrL.length * 40 + (o.shop.phone ? 40 : 0);
+  const hh = Math.max(logo ? 230 : 0, blockH + 80);
+  if (plain) { ctx.fillStyle = '#111111'; ctx.fillRect(P, hh - 6, W - 2 * P, 5); }
+  else if (card) {
+    const g = ctx.createLinearGradient(0, 0, W, hh); g.addColorStop(0, T.head); g.addColorStop(1, T.head2);
+    round(ctx, inset, inset, W - 2 * inset, hh - inset, 34, g);
+  } else if (T.style === 'gradient') {
+    const g = ctx.createLinearGradient(0, 0, W, 0); g.addColorStop(0, T.head); g.addColorStop(1, T.head2);
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, hh);
+  } else { ctx.fillStyle = T.head; ctx.fillRect(0, 0, W, hh); if (T.stripe) { ctx.fillStyle = T.stripe; ctx.fillRect(0, hh, W, 10); } }
+  if (logo) {
+    const ls = 156, ly = Math.round((hh + inset - ls) / 2);
+    if (!plain) { ctx.beginPath(); ctx.arc(lx + ls / 2, ly + ls / 2, ls / 2 + 8, 0, Math.PI * 2); ctx.fillStyle = 'rgba(255,255,255,.16)'; ctx.fill(); }
+    const k = Math.min(ls / logo.width, ls / logo.height); ctx.drawImage(logo, lx + (ls - logo.width * k) / 2, ly + (ls - logo.height * k) / 2, logo.width * k, logo.height * k);
+  }
+  let y = Math.round((hh + inset - blockH) / 2) + 46;
+  font(ctx, 700, 50, true); nameL.forEach((l) => { text(ctx, l, tx, y, 'left', T.headText); y += 58; });
+  y -= 14; font(ctx, 400, 29);
+  addrL.forEach((l) => { text(ctx, l, tx, y, 'left', T.headText); y += 40; });
+  if (o.shop.phone) text(ctx, L('फ़ोन: ', 'Phone: ') + o.shop.phone, tx, y, 'left', T.headText);
+  y = hh + (T.stripe ? 10 : 0) + 34;
+
+  // बिल नं., तारीख़
+  font(ctx, 700, 48, true); text(ctx, o.sample ? L('बिल (नमूना)', 'Bill (sample)') : L('बिल', 'Bill'), P, y + 50, 'left', T.acc);
+  font(ctx, 700, 30); text(ctx, L('बिल नं. ', 'Bill no. ') + b.no, W - P, y + 32, 'right', T.ink);
+  font(ctx, 400, 26); text(ctx, fmtDate(b.at), W - P, y + 68, 'right', T.muted);
+  y += 96;
+
+  // ग्राहक
+  if (o.cust) {
+    round(ctx, P, y, W - 2 * P, 118, 18, T.soft, T.line);
+    font(ctx, 600, 24); text(ctx, L('ग्राहक', 'Customer'), P + 26, y + 40, 'left', T.muted);
+    let phW = 0;
+    if (o.cust.phone) { font(ctx, 400, 28); phW = ctx.measureText(o.cust.phone).width + 30; text(ctx, o.cust.phone, W - P - 26, y + 86, 'right', T.ink); }
+    font(ctx, 700, 36); text(ctx, fit(ctx, o.cust.name, W - 2 * P - 52 - phW), P + 26, y + 86, 'left', T.ink);
+    y += 148;
+  }
+
+  // सामान की सूची
+  font(ctx, 700, 26);
+  text(ctx, L('सामान', 'Item'), P, y + 30, 'left', T.acc); text(ctx, L('मात्रा', 'Qty'), QX, y + 30, 'right', T.acc);
+  text(ctx, L('रेट', 'Rate'), RX, y + 30, 'right', T.acc); text(ctx, L('राशि', 'Amount'), W - P, y + 30, 'right', T.acc);
+  ctx.fillStyle = T.acc; ctx.fillRect(P, y + 46, W - 2 * P, 3); y += 49;
+  b.lines.forEach((l, i) => {
+    const fy = y + 50; let yy = fy;
+    font(ctx, 600, 32); wrap(ctx, `${i + 1}. ${l.name}`, nameW).forEach((s, j) => { if (j) yy += 42; text(ctx, s, P, yy, 'left', T.ink); });
+    font(ctx, 400, 30); text(ctx, `${qtyTxt(l.qty)}${l.unit ? ' ' + l.unit : ''}`, QX, fy, 'right', T.ink);
+    const per = l.per || 1; font(ctx, 400, per === 100 ? 23 : 28); text(ctx, per === 100 ? rateTxt(l.rate, l.unit, 100) : fmt(l.rate), RX, fy, 'right', T.muted);
+    font(ctx, 700, 31); text(ctx, fmt(lineAmt(l)), W - P, fy, 'right', T.ink);
+    y = yy + 24; ctx.fillStyle = T.line; ctx.fillRect(P, y, W - 2 * P, 2); y += 2;
+  });
+
+  // कुल और भुगतान
+  y += 30; const bx = W - P - 540;
+  font(ctx, 600, 26); text(ctx, `${b.lines.length} ${L('सामान', 'items')}`, P, y + 34, 'left', T.muted);
+  font(ctx, 700, 38, true); text(ctx, L('कुल', 'Total'), bx, y + 36, 'left', T.ink);
+  font(ctx, 800, 46, true); text(ctx, fmt(b.total), W - P, y + 38, 'right', T.ink); y += 66;
+  const ud = b.pay === 'udhar';
+  const pl = ud ? L('उधार — खाते में जुड़ा', 'On credit — added to account') : b.pay === 'upi' ? L('UPI से मिला ✓', 'Paid by UPI ✓') : L('नकद मिला ✓', 'Paid in cash ✓');
+  round(ctx, bx - 22, y, W - P - bx + 22, 84, 16, ud ? '#F6E1DD' : '#E3F1E8');
+  font(ctx, 700, 32, true); text(ctx, pl, bx, y + 54, 'left', ud ? '#A6332E' : '#2F6F4E'); y += 96;
+  if (ud && Number.isFinite(o.bal)) { font(ctx, 600, 28); text(ctx, L('खाते में कुल बाकी: ', 'Total due in account: ') + fmt(o.bal), W - P, y + 30, 'right', '#A6332E'); y += 48; }
+  if (o.shop.vpa && b.pay !== 'cash') { font(ctx, 600, 27); text(ctx, 'UPI: ' + o.shop.vpa, W - P, y + 30, 'right', T.muted); y += 46; }
+
+  // सिग्नेचर
+  if (sign) {
+    y += 20; const sw = 300, sh = 110, k = Math.min(sw / sign.width, sh / sign.height), dw = sign.width * k, dh = sign.height * k, sx = W - P - sw;
+    ctx.drawImage(sign, sx + (sw - dw) / 2, y + (sh - dh), dw, dh);
+    ctx.fillStyle = T.line; ctx.fillRect(sx, y + sh + 8, sw, 2);
+    font(ctx, 600, 24); text(ctx, o.shop.owner ? o.shop.owner : L('हस्ताक्षर', 'Signature'), sx + sw / 2, y + sh + 42, 'center', T.muted);
+    y += sh + 56;
+  }
+
+  // नीचे
+  y += 36; font(ctx, 700, 40, true); text(ctx, L('धन्यवाद, फिर पधारें!', 'Thank you, visit again!'), W / 2, y + 38, 'center', T.acc); y += 58;
+  if (o.shop.owner && !sign) { font(ctx, 400, 26); text(ctx, L('प्रोप्राइटर: ', 'Proprietor: ') + o.shop.owner, W / 2, y + 28, 'center', T.muted); y += 42; }
+  y += 18; font(ctx, 400, 22); text(ctx, L('दुकानदार डायरी ऐप से बना बिल', 'Made with Dukandar Diary app'), W / 2, y + 24, 'center', '#9A9AA2'); y += 44;
+  ctx.fillStyle = plain ? '#111111' : T.head; ctx.fillRect(0, y, W, 16); y += 16;
+
+  const out = document.createElement('canvas'); out.width = W; out.height = Math.min(Math.ceil(y), H);
+  out.getContext('2d').drawImage(cv, 0, 0);
+  return new Promise((res, rej) => out.toBlob((bl) => (bl ? res(bl) : rej(new Error('blob'))), 'image/png'));
+}
+
+/** फ़ाइल शेयर (WhatsApp वगैरह); न हो सके तो डाउनलोड। */
+export async function shareFile(blob, name, title) {
+  const file = new File([blob], name, { type: blob.type });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file], title }); return 'shared'; } catch (e) { if (e && e.name === 'AbortError') return 'cancel'; }
+  }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  return 'download';
+}

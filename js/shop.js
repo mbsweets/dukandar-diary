@@ -1,14 +1,23 @@
 // "पूरी दुकान" का हिसाब: बिल और गल्ला। सिर्फ़ शुद्ध फ़ंक्शन (टेस्ट आसान)।
-// bill: { id, no, at, cid?, lines: [{ iid, name, qty, rate (पैसे), unit }], total (पैसे), pay: 'cash'|'upi'|'udhar', del? }
-// expense: { id, at, amt, note, kind: 'shop'|'home' }  — गल्ले से निकला पैसा
-// day: { id: 'YYYY-MM-DD', counted, moved, closedAt }   — दिन बंद: गिना हुआ, ऊपर/बैंक में रखा
+// item: { id, name, rate (पैसे), unit, per }  — per=100 हो तो दाम 100 ग्राम/ml का
+// bill: { id, no, at, cid?, lines: [{ iid, name, qty, rate, unit, per }], total (पैसे), pay: 'cash'|'upi'|'udhar', del? }
+// expense: { id, at, amt, note, kind }  kind: 'shop' दुकान खर्च | 'home' घर के लिए | 'up-in' ऊपर वाले गल्ले में डाला | 'up-out' ऊपर से निकाला
+// day: { id: 'YYYY-MM-DD', opening?, counted, moved, closedAt }  — moved = दिन बंद पर काउंटर से ऊपर वाले गल्ले में रखा
+// cash (settings): { day, start, upper }  — पहली बार: उस दिन सुबह का गल्ला, और ऊपर वाले गल्ले में कितना था
 // entry (उधार खाता) में जमा का mode: 'cash'|'upi' (पुरानी एंट्री में न हो तो नकद)
 
 import { fmt } from './money.js';
 import { parseAmount, matchCustomer } from './voice.js';
 import { nameMatches } from './names.js';
 
-export const lineAmt = (l) => Math.round(Number(l.qty) * l.rate);
+export const UNIT_LIST = ['पीस', 'kg', 'ग्राम', 'लीटर', 'ml'];
+export const perOf = (unit) => (unit === 'ग्राम' || unit === 'ml' ? 100 : 1);
+export const stepOf = (unit) => (unit === 'kg' || unit === 'लीटर' ? 0.5 : perOf(unit) === 100 ? 50 : 1);
+export const startQty = (unit) => (perOf(unit) === 100 ? 100 : 1);
+/** "₹46/kg", "₹12/100 ग्राम" */
+export const rateTxt = (rate, unit, per = perOf(unit)) => `${fmt(rate)}/${per === 100 ? '100 ' : ''}${unit || ''}`.replace(/\/$/, '');
+
+export const lineAmt = (l) => Math.round((Number(l.qty) * l.rate) / (l.per || 1));
 export const billTotal = (lines) => lines.reduce((s, l) => s + lineAmt(l), 0);
 
 /** स्थानीय तारीख़ (YYYY-MM-DD) — toISOString नहीं, वो UTC देता है। */
@@ -21,31 +30,65 @@ export function addDays(key, n) {
   return dayKey(new Date(y, m - 1, d + n));
 }
 
-/** एक दिन का पूरा गल्ला। */
-export function dayCash(key, { bills = [], entries = [], expenses = [], days = [] }) {
-  const on = (x) => !x.del && dayKey(x.at) === key;
-  const B = bills.filter(on), J = entries.filter((e) => on(e) && e.kind === 'jama'), X = expenses.filter(on);
-  const sum = (arr, f) => arr.reduce((s, x) => s + f(x), 0);
-  const cashSales = sum(B.filter((b) => b.pay === 'cash'), (b) => b.total);
-  const upiSales = sum(B.filter((b) => b.pay === 'upi'), (b) => b.total);
-  const udharSales = sum(B.filter((b) => b.pay === 'udhar'), (b) => b.total);
-  const cashCollect = sum(J.filter((e) => (e.mode || 'cash') === 'cash'), (e) => e.amt);
-  const upiCollect = sum(J.filter((e) => e.mode === 'upi'), (e) => e.amt);
-  const shopExp = sum(X.filter((x) => x.kind !== 'home'), (x) => x.amt);
-  const homeExp = sum(X.filter((x) => x.kind === 'home'), (x) => x.amt);
-  const day = days.find((d) => d.id === key) || null;
-  // सुबह का गल्ला = पिछले बंद दिन में गिना हुआ − ऊपर/बैंक में रखा
-  const prev = days.filter((d) => d.id < key && d.closedAt).sort((a, b) => (a.id < b.id ? 1 : -1))[0];
-  const opening = day && Number.isFinite(day.opening) ? day.opening : prev ? Math.max(0, prev.counted - (prev.moved || 0)) : 0;
-  const expected = opening + cashSales + cashCollect - shopExp - homeExp;
+const blank = () => ({ cashSales: 0, upiSales: 0, udharSales: 0, billCount: 0, cashCollect: 0, upiCollect: 0, shopExp: 0, homeExp: 0, upIn: 0, upOut: 0, firstBillAt: null });
+/** हर दिन का जोड़ एक ही बार में (तेज़)। */
+export function dayIndex({ bills = [], entries = [], expenses = [] }) {
+  const idx = new Map();
+  const get = (at) => { const k = dayKey(at); if (!idx.has(k)) idx.set(k, blank()); return idx.get(k); };
+  for (const b of bills) {
+    if (b.del) continue;
+    const d = get(b.at);
+    d[b.pay === 'upi' ? 'upiSales' : b.pay === 'udhar' ? 'udharSales' : 'cashSales'] += b.total;
+    d.billCount++;
+    if (!d.firstBillAt || b.at < d.firstBillAt) d.firstBillAt = b.at;
+  }
+  for (const e of entries) if (!e.del && e.kind === 'jama') get(e.at)[e.mode === 'upi' ? 'upiCollect' : 'cashCollect'] += e.amt;
+  for (const x of expenses) {
+    if (x.del) continue;
+    const k = { home: 'homeExp', 'up-in': 'upIn', 'up-out': 'upOut' }[x.kind] || 'shopExp';
+    get(x.at)[k] += x.amt;
+  }
+  return idx;
+}
+const netOf = (d) => d.cashSales + d.cashCollect - d.shopExp - d.homeExp;
+
+/**
+ * एक दिन का पूरा गल्ला।
+ * सुबह का गल्ला = सबसे नया आधार (पहली बार लिखा पैसा / हाथ से ठीक किया / पिछला बंद दिन: गिना − ऊपर रखा)
+ *                 + उसके बाद के जिन दिनों को बंद नहीं किया, उनका नकद हिसाब।
+ */
+export function dayCash(key, data) {
+  const days = data.days || [], cash = data.cash ?? data.set?.cash ?? null;
+  const idx = data.idx || dayIndex(data);
+  const d = idx.get(key) || blank();
+  const day = days.find((x) => x.id === key) || null;
+  const bases = [];
+  if (cash && cash.day <= key) bases.push({ from: cash.day, amt: cash.start, rank: 1 });
+  for (const x of days) {
+    if (x.closedAt && x.id < key && Number.isFinite(x.counted)) bases.push({ from: addDays(x.id, 1), amt: Math.max(0, x.counted - (x.moved || 0)), rank: 2 });
+    if (Number.isFinite(x.opening) && x.id <= key) bases.push({ from: x.id, amt: x.opening, rank: 3 });
+  }
+  bases.sort((a, b) => (a.from === b.from ? b.rank - a.rank : a.from < b.from ? 1 : -1));
+  const base = bases[0] || null;
+  let opening = base ? base.amt : 0;
+  for (const [k, v] of idx) if (k < key && (!base || k >= base.from)) opening += netOf(v);
+  const expected = opening + netOf(d);
   const counted = day && Number.isFinite(day.counted) ? day.counted : null;
   return {
-    key, opening, cashSales, upiSales, udharSales, sales: cashSales + upiSales + udharSales, billCount: B.length,
-    cashCollect, upiCollect, shopExp, homeExp, expected, counted,
+    key, opening, ...d, sales: d.cashSales + d.upiSales + d.udharSales, expected, counted,
     diff: counted === null ? null : counted - expected,
-    moved: day ? day.moved || 0 : 0, closed: !!(day && day.closedAt), upiTotal: upiSales + upiCollect,
-    firstBillAt: B.map((b) => b.at).sort()[0] || null
+    moved: day ? day.moved || 0 : 0, closed: !!(day && day.closedAt), upiTotal: d.upiSales + d.upiCollect,
+    noBase: !base
   };
+}
+
+/** ऊपर वाले गल्ले में अभी कितना: पहली बार लिखा + दिन बंद पर रखा + डाला − निकाला। */
+export function upperBal(data) {
+  const cash = data.cash ?? data.set?.cash ?? null, from = cash ? cash.day : '';
+  let bal = cash ? cash.upper || 0 : 0;
+  for (const x of data.days || []) if (x.closedAt && x.id >= from) bal += x.moved || 0;
+  for (const x of data.expenses || []) if (!x.del && dayKey(x.at) >= from) bal += x.kind === 'up-in' ? x.amt : x.kind === 'up-out' ? -x.amt : 0;
+  return bal;
 }
 
 /** सबसे ज़्यादा बिकने वाले सामान (बिल बनाते समय ऊपर के बटन)। */
@@ -62,7 +105,7 @@ const qtyTxt = (q) => (Number.isInteger(q) ? String(q) : String(Math.round(q * 1
 export function billText(bill, { shop, phone, name, lang = 'hi' }) {
   const en = lang === 'en';
   const d = new Date(bill.at);
-  const lines = bill.lines.map((l) => `${l.name} ${qtyTxt(l.qty)}${l.unit ? ' ' + l.unit : ''} × ${fmt(l.rate)} = ${fmt(lineAmt(l))}`);
+  const lines = bill.lines.map((l) => `${l.name} ${qtyTxt(l.qty)}${l.unit ? ' ' + l.unit : ''} × ${(l.per || 1) === 100 ? rateTxt(l.rate, l.unit, 100) : fmt(l.rate)} = ${fmt(lineAmt(l))}`);
   return [
     `*${shop}*` + (phone ? ` · ${phone}` : ''),
     `${en ? 'Bill' : 'बिल'} #${bill.no} · ${d.toLocaleDateString('en-IN')} ${d.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}` + (name ? ` · ${name}` : ''),
@@ -77,9 +120,10 @@ export function billText(bill, { shop, phone, name, lang = 'hi' }) {
 // ---------- बोलकर बिल: "चीनी डेढ़ किलो, आटा 2 पैकेट और 1 दर्जन अंडा" ----------
 
 const FRAC = { 'आधा': 0.5, 'आधी': 0.5, 'पाव': 0.25, 'डेढ़': 1.5, 'डेढ': 1.5, 'ढाई': 2.5, 'half': 0.5 };
-const UNIT_WORDS = /(किलो|kg|केजी|ग्राम|gram|g|लीटर|litre|liter|पैकेट|packet|पीस|piece|pcs|दर्जन|dozen|बोतल|bottle|का|की|के|वाला|वाली|रुपये|रुपए|रुपया)(?=\s|$)/gi;
+const UNIT_WORDS = /(किलो|kg|केजी|ग्राम|gram|g|ml|एमएल|मिली|लीटर|litre|liter|पैकेट|packet|पीस|piece|pcs|दर्जन|dozen|बोतल|bottle|का|की|के|वाला|वाली|रुपये|रुपए|रुपया)(?=\s|$)/gi;
 
-/** एक टुकड़े से मात्रा। */
+const SMALL = /(ग्राम|gram|\dg|ml|एमएल|मिली)(\s|$)/i, BIG = /(किलो|kg|केजी|लीटर|litre|liter)(\s|$)/i;
+/** एक टुकड़े से मात्रा (kg/लीटर के हिसाब से)। */
 export function parseQty(seg) {
   const s = ` ${seg} `;
   let q = null;
@@ -89,7 +133,7 @@ export function parseQty(seg) {
     const m = s.match(/\s(सवा|साढ़े|साढे|पौने)\s/);
     if (n !== null) q = m ? (m[1] === 'सवा' ? n + 0.25 : m[1] === 'पौने' ? n - 0.25 : n + 0.5) : n;
   }
-  if (q !== null && /(ग्राम|gram|\dg)(\s|$)/i.test(s) && q >= 50) q = q / 1000;
+  if (q !== null && SMALL.test(s) && q >= 50) q = q / 1000;
   if (q !== null && /(दर्जन|dozen)/i.test(s)) q = q * 12;
   return q;
 }
@@ -104,6 +148,9 @@ export function parseBillSpeech(text, items) {
     if (!name) return null;
     let item = matchCustomer(name, live);
     if (!item) { const hits = live.filter((i) => nameMatches(i.name, name)); if (hits.length === 1) item = hits[0]; }
-    return { item: item || null, name, qty: qty > 0 ? qty : 1 };
+    let q = qty > 0 ? qty : 1;
+    // 100 ग्राम वाले सामान में मात्रा ग्राम में: "250 ग्राम" → 250, "आधा किलो" → 500, "काजू 1" → 1 किलो = 1000
+    if (item && perOf(item.unit) === 100) q = SMALL.test(` ${seg} `) || BIG.test(` ${seg} `) || q < 10 ? Math.round(q * 1000) : q;
+    return { item: item || null, name, qty: q };
   }).filter(Boolean);
 }
