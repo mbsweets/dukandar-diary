@@ -15,7 +15,7 @@ import { drawLogo2, drawIcon, variants, ICON_FOR } from './logogen.js';
 import { BILL_THEMES, LOGO_COLORS, LOGO_DESIGNS, defaultLetters, drawLogo, fontsReady, logoFromFile, signFromFile, trimCanvas, billImage, statementImage, posterImage, statusImage, shareFile } from './brand.js';
 import { festOn, upcoming, greetFor, QUOTES, quoteIndex } from './days.js';
 
-const VERSION = '1.0.0';
+const VERSION = '1.0.1';
 const DEF = { lang: 'hi', mode: 'full', shop: { name: '', owner: '', phone: '', vpa: '', addr: '', fssai: '' }, large: false, demo: false, onboarded: false, wa: true, billTheme: 'maroon', welcome: 0, cash: null, cat: '' };
 const S = { brand: { logo: '', sign: '', logoCfg: null }, set: structuredClone(DEF), customers: [], entries: [], items: [], bills: [], expenses: [], days: [], orders: [], suppliers: [], stx: [], drows: [], ui: { q: '', tab: 'all' }, entry: null, bill: null, galla: {}, sheet: null, pickMode: 'full' };
 const $app = document.getElementById('app');

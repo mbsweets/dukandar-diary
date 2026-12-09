@@ -59,7 +59,7 @@ export async function pull(uid, since) {
 
 // ---------- अपना सर्वर (Google Apps Script): ऐप बंद होने पर घंटी + कॉपी की फ़ोटो से खाता ----------
 // Deploy के बाद मिला Web app URL यहाँ डालें। ख़ाली हो तो ये दोनों सुविधाएँ "जल्द" दिखती हैं।
-export const SERVER_URL = '';
+export const SERVER_URL = 'https://script.google.com/macros/s/AKfycbyqOfm7ph5E8PsuUwsQpaeDNGtowKWXqBG6Yz8LqyAuHamba3A2sEnJqzYzCgpBECPF/exec';
 export const srvOn = () => !!(window.__ddSrv || SERVER_URL);
 export async function srv(action, body = {}) {
   if (window.__ddSrv) return window.__ddSrv(action, body);
