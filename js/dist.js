@@ -1,6 +1,6 @@
 // वितरक / सप्लायर मोड (दूध-दही जैसे माल 30-40 दुकानों को देने वाले)। सिर्फ़ शुद्ध फ़ंक्शन।
-// company (settings.cos): { id, name, pack: 'crate'|'bag', packName }   crate = लौटने वाला कैरेट/ट्रे, bag = पन्नी (नहीं लौटती)
-// item: { ..., co, pp }   pp = 1 कैरेट/पन्नी में कितने
+// company (settings.cos): { id, name, pack: 'crate'|'bag', phone }   crate = कैरेट में आता है, bag = पन्नी/खुला (हिसाब सीधे लीटर में)
+// item: { ..., co, pk: 'crate'|'packet', pp }   pp = 1 कैरेट/पैकेट में कितने पीस (जैसे दही 200g: 12, 400g: 6); 2-15 kg वाले हर पीस — pp नहीं
 // shop (customer): { ..., route, seq, cycle: 'day'|'week'|'month' }
 // drow (store drows): { id: `${day}|${cid}`, day, cid, q: { iid: qty }, sp: [{ id, name, qty, unit, rate }],
 //        dlv?: { at, lines: [{ iid, name, qty, unit, rate, per }], amt, eid, pay?: { amt, mode, eid }, cr: { coId: { out, in } } } }
@@ -25,29 +25,34 @@ export const rowEmpty = (row) => !row || (!Object.values(row.q || {}).some((x) =
 /** कंपनी को ऑर्डर: हर कंपनी का सामान-वार जोड़ और कितने कैरेट/पन्नी */
 export function coTotals(rows, items, cos) {
   const byId = new Map(items.map((i) => [i.id, i])), out = {};
-  for (const c of cos) out[c.id] = { co: c, items: [], packs: 0 };
+  for (const c of cos) out[c.id] = { co: c, items: [], crates: 0, liters: 0 };
   const sum = new Map();
   for (const r of rows) for (const [iid, qty] of Object.entries(r.q || {})) if (qty > 0) sum.set(iid, (sum.get(iid) || 0) + qty);
   for (const [iid, qty] of sum) {
     const it = byId.get(iid); if (!it || !out[it.co]) continue;
-    const packs = it.pp > 0 ? Math.ceil(qty / it.pp) : 0;
-    out[it.co].items.push({ iid, name: it.name, unit: it.unit, qty: qn(qty), packs }); out[it.co].packs += packs;
+    const packs = it.pp > 0 ? Math.ceil(qty / it.pp - 1e-9) : 0, pk = it.pp > 0 ? it.pk || 'crate' : '';
+    out[it.co].items.push({ iid, name: it.name, unit: it.unit, qty: qn(qty), packs, pk, full: qn(packs * it.pp) });
+    if (pk === 'crate') out[it.co].crates += packs;
+    out[it.co].liters += it.unit === 'लीटर' ? qty : it.unit === 'ml' ? qty / 1000 : 0;
   }
   for (const k in out) out[k].items.sort((a, b) => a.name.localeCompare(b.name));
   return out;
 }
+export const pkName = (pk) => (pk === 'packet' ? 'पैकेट' : 'कैरेट');
+/** "45 लीटर · 4 कैरेट" */
+export const coSum = (t) => [t.liters ? `${qn(t.liters)} लीटर` : '', t.crates ? `${t.crates} कैरेट` : ''].filter(Boolean).join(' · ');
+export const itemOrderTxt = (i) => `${i.qty}${i.unit ? ' ' + i.unit : ''}${i.packs ? ` → ${i.packs} ${pkName(i.pk)}${i.full !== i.qty ? ` (${i.full} ${i.unit || ''})` : ''}` : ''}`;
 export function coOrderText(t, day, shop) {
-  const [y, m, d] = day.split('-'), pn = t.co.packName || (t.co.pack === 'crate' ? 'कैरेट' : 'पन्नी');
+  const [y, m, d] = day.split('-');
   return [`*${t.co.name} — ऑर्डर*`, `${shop} · डिलीवरी ${d}/${m}/${y}`, '',
-    ...t.items.map((i) => `${i.name}: ${i.qty}${i.unit ? ' ' + i.unit : ''}${i.packs ? ` (${i.packs} ${pn})` : ''}`),
-    '', t.packs ? `कुल ${t.packs} ${pn}` : '', 'धन्यवाद'].filter((x, i, a) => x !== '' || a[i - 1] !== '').join('\n');
+    ...t.items.map((i) => `${i.name}: ${itemOrderTxt(i)}`),
+    '', t.liters ? `कुल ${qn(t.liters)} लीटर` : '', t.crates ? `कुल ${t.crates} कैरेट` : '', 'धन्यवाद'].filter((x, i, a) => x !== '' || a[i - 1] !== '').join('\n');
 }
 
-/** एक दुकान का सामान कितने कैरेट में जाएगा (हर कंपनी का) */
-export function packsFor(row, items, cos) {
+/** एक दुकान का सामान कितने कैरेट में जाएगा (हर कंपनी का) — सिर्फ़ कैरेट वाला सामान (पैकेट और लीटर नहीं) */
+export function packsFor(row, items) {
   const byId = new Map(items.map((i) => [i.id, i])), out = {};
-  for (const c of cos) if (c.pack === 'crate') out[c.id] = 0;
-  for (const [iid, qty] of Object.entries(row.q || {})) { const it = byId.get(iid); if (it && it.pp > 0 && out[it.co] !== undefined && qty > 0) out[it.co] += qty / it.pp; }
+  for (const [iid, qty] of Object.entries(row.q || {})) { const it = byId.get(iid); if (it && it.pp > 0 && (it.pk || 'crate') === 'crate' && it.co && qty > 0) out[it.co] = (out[it.co] || 0) + qty / it.pp; }
   for (const k in out) out[k] = Math.ceil(out[k] - 1e-9);
   return out;
 }

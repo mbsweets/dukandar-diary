@@ -1,25 +1,29 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { rowLines, rowAmt, coTotals, coOrderText, packsFor, crateBal, prevQ, collectList, rowEmpty } from '../js/dist.js';
+import { rowLines, rowAmt, coTotals, coOrderText, coSum, packsFor, crateBal, prevQ, collectList, rowEmpty } from '../js/dist.js';
 
 const cos = [{ id: 'am', name: 'अमृत', pack: 'bag', packName: 'पन्नी' }, { id: 'rf', name: 'राज फ्रेश', pack: 'crate', packName: 'कैरेट' }];
 const items = [
-  { id: 'm1', name: 'अमृत दूध 500ml', unit: 'पीस', rate: 3000, co: 'am', pp: 40 }, { id: 'd1', name: 'अमृत दही 400g', unit: 'पीस', rate: 4000, co: 'am' },
-  { id: 'm2', name: 'राज फ्रेश दूध 500ml', unit: 'पीस', rate: 2900, co: 'rf', pp: 24 }, { id: 'p2', name: 'राज फ्रेश पनीर', unit: 'kg', rate: 36000, co: 'rf', pp: 0 }
+  { id: 'm1', name: 'अमृत दूध', unit: 'लीटर', rate: 6000, co: 'am' }, { id: 'd1', name: 'अमृत दही 200g', unit: 'पीस', rate: 1500, co: 'am', pk: 'packet', pp: 12 },
+  { id: 'm2', name: 'राज फ्रेश दूध 500ml', unit: 'पीस', rate: 2900, co: 'rf', pk: 'crate', pp: 24 }, { id: 'p2', name: 'राज फ्रेश पनीर', unit: 'kg', rate: 36000, co: 'rf', pp: 0 },
+  { id: 'd5', name: 'राज फ्रेश दही 5 kg', unit: 'पीस', rate: 45000, co: 'rf' }
 ];
 const at = (d, h = 7) => new Date(`${d}T${String(h).padStart(2, '0')}:00:00`).toISOString();
 
-test('वितरक: दुकान का बिल, ख़ास सामान, कंपनी का जोड़ और पन्नी/कैरेट', () => {
-  const r1 = { day: '2026-12-10', cid: 's1', q: { m1: 50, d1: 10, m2: 30 }, sp: [{ name: 'अमूल खोआ', qty: 2, unit: 'kg', rate: 32000 }] };
-  const r2 = { day: '2026-12-10', cid: 's2', q: { m1: 40, p2: 1.5 } };
-  assert.equal(rowLines(r1, items).length, 4);
-  assert.equal(rowAmt(r1, items), 50 * 3000 + 10 * 4000 + 30 * 2900 + 2 * 32000);
+test('वितरक: दुकान का बिल, ख़ास सामान, कंपनी का जोड़ — लीटर, पैकेट, कैरेट', () => {
+  const r1 = { day: '2026-12-10', cid: 's1', q: { m1: 25, d1: 10, m2: 30, d5: 2 }, sp: [{ name: 'अमूल खोआ', qty: 2, unit: 'kg', rate: 32000 }] };
+  const r2 = { day: '2026-12-10', cid: 's2', q: { m1: 20, d1: 20, p2: 1.5 } };
+  assert.equal(rowLines(r1, items).length, 5);
+  assert.equal(rowAmt(r1, items), 25 * 6000 + 10 * 1500 + 30 * 2900 + 2 * 45000 + 2 * 32000);
   const t = coTotals([r1, r2], items, cos);
-  assert.deepEqual(t.am.items.map((i) => [i.name, i.qty, i.packs]), [['अमृत दही 400g', 10, 0], ['अमृत दूध 500ml', 90, 3]]);
-  assert.equal(t.rf.packs, 2);
+  assert.equal(t.am.liters, 45); assert.equal(t.am.crates, 0);
+  const dahi = t.am.items.find((i) => i.iid === 'd1');
+  assert.deepEqual([dahi.qty, dahi.packs, dahi.pk, dahi.full], [30, 3, 'packet', 36]); // 30 पीस → 3 पैकेट (36 पीस)
+  assert.equal(t.rf.crates, 2); assert.equal(t.rf.items.find((i) => i.iid === 'd5').packs, 0); // 5 kg वाला हर पीस
+  assert.equal(coSum(t.am), '45 लीटर'); assert.equal(coSum(t.rf), '2 कैरेट');
   const txt = coOrderText(t.am, '2026-12-10', 'MB वितरक');
-  assert.ok(txt.includes('*अमृत — ऑर्डर*') && txt.includes('अमृत दूध 500ml: 90 पीस (3 पन्नी)') && txt.includes('कुल 3 पन्नी'));
-  assert.deepEqual(packsFor(r1, items, cos), { rf: 2 });
+  assert.ok(txt.includes('*अमृत — ऑर्डर*') && txt.includes('अमृत दूध: 45 लीटर') && txt.includes('अमृत दही 200g: 30 पीस → 3 पैकेट (36 पीस)') && txt.includes('कुल 45 लीटर') && !txt.includes('पन्नी'));
+  assert.deepEqual(packsFor(r1, items), { rf: 2 });
   assert.ok(rowEmpty({ q: { m1: 0 } }) && !rowEmpty(r2));
 });
 
