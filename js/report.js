@@ -14,6 +14,11 @@ export function monthReport(month, st) {
     d.sales += b.total; d[k] += b.total; r.sales += b.total; r[k] += b.total; r.bills++;
     for (const l of b.lines) { const key = l.iid || l.name, x = items.get(key) || { name: l.name, unit: l.unit, qty: 0, amt: 0 }; x.qty += Number(l.qty); x.amt += lineAmt(l); items.set(key, x); }
   }
+  for (const x of st.days || []) {   // रात को गल्ला गिनकर निकली बिना बिल वाली बिक्री
+    if (!x.closedAt || !x.id.startsWith(month) || !(x.xcash || x.xupi)) continue;
+    const d = D.get(x.id); if (!d) continue;
+    d.sales += (x.xcash || 0) + (x.xupi || 0); d.cash += x.xcash || 0; d.upi += x.xupi || 0; r.sales += (x.xcash || 0) + (x.xupi || 0); r.cash += x.xcash || 0; r.upi += x.xupi || 0;
+  }
   for (const row of st.drows || []) {
     if (!row.dlv || !row.day.startsWith(month)) continue;
     const d = D.get(row.day); d.sales += row.dlv.amt; d.udhar += row.dlv.amt; r.sales += row.dlv.amt; r.udhar += row.dlv.amt; r.bills++;

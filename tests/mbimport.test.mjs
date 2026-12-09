@@ -71,3 +71,19 @@ test('ऑर्डर के लिए दूध: न दी गई लाइन
   const r = milkNeed(orders, items, '2026-12-11', (o, it) => it.date || o.day);
   assert.equal(r.l, 15); assert.equal(r.lines[0].qty, 7.5); assert.deepEqual(r.unk, [{ name: 'रसमलाई', qty: 10 }]);
 });
+
+import { dayCash, upperBal } from '../js/shop.js';
+import { monthReport } from '../js/report.js';
+test('MB जैसा रात का हिसाब: बिना बिल वाली बिक्री गल्ले/रिपोर्ट में, ऑर्डर का नकद ऊपर वाले गल्ले में', () => {
+  const day = '2026-12-09', at = '2026-12-09T08:00:00.000Z';
+  const base = { set: { cash: { day, start: 100000, upper: 500000 } }, bills: [{ id: 'b', at, pay: 'cash', total: 20000, lines: [] }], entries: [], expenses: [], stx: [], drows: [],
+    orders: [{ id: 'o', src: 'mb', items: [], pays: [{ amt: 30000, mode: 'cash', at }] }, { id: 'w', src: 'web', items: [], pays: [{ amt: 5000, mode: 'cash', at }] }], days: [] };
+  assert.equal(dayCash(day, base).expected, 100000 + 20000 + 35000);
+  const up = { ...base, set: { ...base.set, ordUp: true } };
+  assert.equal(dayCash(day, up).expected, 100000 + 20000 + 5000, 'ऑनलाइन ऑर्डर का नकद काउंटर में, बाकी ऊपर');
+  assert.equal(dayCash(day, up).upOrder, 30000); assert.equal(upperBal(up), 500000 + 30000);
+  const closed = { ...up, days: [{ id: day, closedAt: at, counted: 180000, moved: 0, xcash: 55000, xupi: 12000 }] };
+  const g = dayCash(day, closed);
+  assert.equal(g.cashSales, 75000); assert.equal(g.expected, 180000); assert.equal(g.diff, 0); assert.equal(g.upiSales, 12000);
+  const R = monthReport('2026-12', closed); assert.equal(R.sales, 20000 + 55000 + 12000);
+});

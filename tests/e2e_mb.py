@@ -49,6 +49,20 @@ with sync_playwright() as p:
     check('5 L' in body(), 'ऑर्डर के लिए दूध: कल 2.5 kg रसगुल्ला = 5 L')
     pg.goto(BASE + '#/s/mb-amrit'); pg.wait_for_selector('main h1')
     check('₹600' in body(), 'सप्लायर अमृत: पुराना बाकी ₹600')
+    # MB जैसा रात का हिसाब
+    pg.goto(BASE + '#/galla'); pg.click('text=गल्ले का पैसा लिखें'); pg.wait_for_selector('#cs')
+    pg.fill('#cs', '2000'); pg.fill('#cu', '5000'); pg.click('form[data-form="cashstart"] button[type=submit]'); pg.wait_for_timeout(400)
+    check(pg.locator('[data-act="gl-set"][data-k="xsale"].on').count() == 1 and pg.locator('[data-act="gl-set"][data-k="ordUp"].on').count() == 1, 'MB से आने पर MB के गल्ले वाले नियम अपने-आप चालू')
+    exp = pg.inner_text('.sumrow:has-text("गल्ले में होना चाहिए")')
+    pg.fill('#gc', '2500'); pg.wait_for_timeout(150)
+    check('बिना बिल की नकद बिक्री: ₹500' in pg.inner_text('[data-diff]'), 'गल्ला गिना ₹2,500 → बिना बिल की नकद बिक्री ₹500 दिखी (' + exp.replace(chr(10), ' ') + ')')
+    pg.fill('#gp', '300'); pg.wait_for_timeout(150)
+    check('बिना बिल की UPI बिक्री: ₹300' in pg.inner_text('[data-upi]'), 'Paytm ₹300 → बिना बिल की UPI बिक्री ₹300')
+    pg.click('form[data-form="close"] button[type=submit]'); pg.wait_for_selector('text=दिन बंद हो गया ✓')
+    dy = [x for x in pg.evaluate(READ, 'days') if x.get('closedAt')][0]
+    check(dy['xcash'] == 50000 and dy['xupi'] == 30000 and 'बिना बिल ₹500' in body(), 'दिन बंद: बिना बिल वाली बिक्री सेव और गल्ले में दिखी')
+    pg.goto(BASE + '#/report'); pg.wait_for_selector('main h1')
+    check('₹800' in body(), 'रिपोर्ट की बिक्री में भी जुड़ी (₹500 + ₹300)')
     # दोबारा डालना = कोई दोहराव नहीं
     n_before = len(pg.evaluate(READ, 'entries'))
     pg.goto(BASE + '#/mbimport'); pg.reload(); pg.wait_for_selector('[data-act="mbi-pick"]')

@@ -30,9 +30,9 @@ export function addDays(key, n) {
   return dayKey(new Date(y, m - 1, d + n));
 }
 
-const blank = () => ({ cashSales: 0, upiSales: 0, udharSales: 0, billCount: 0, cashCollect: 0, upiCollect: 0, shopExp: 0, homeExp: 0, upIn: 0, upOut: 0, cashOrder: 0, upiOrder: 0, supCash: 0, supUpper: 0, supUpi: 0, firstBillAt: null });
+const blank = () => ({ xcash: 0, xupi: 0, upOrder: 0, cashSales: 0, upiSales: 0, udharSales: 0, billCount: 0, cashCollect: 0, upiCollect: 0, shopExp: 0, homeExp: 0, upIn: 0, upOut: 0, cashOrder: 0, upiOrder: 0, supCash: 0, supUpper: 0, supUpi: 0, firstBillAt: null });
 /** हर दिन का जोड़ एक ही बार में (तेज़)। */
-export function dayIndex({ bills = [], entries = [], expenses = [], orders = [], stx = [] }) {
+export function dayIndex({ bills = [], entries = [], expenses = [], orders = [], stx = [], days = [], set = {} }) {
   const idx = new Map();
   const get = (at) => { const k = dayKey(at); if (!idx.has(k)) idx.set(k, blank()); return idx.get(k); };
   for (const b of bills) {
@@ -49,7 +49,10 @@ export function dayIndex({ bills = [], entries = [], expenses = [], orders = [],
     get(x.at)[k] += x.amt;
   }
   // ऑर्डर का एडवांस/बाकी पैसा (उधार खाते में डाला हुआ नहीं)
-  for (const o of orders) if (!o.del) for (const p of o.pays || []) if (p.mode !== 'khata') get(p.at)[p.mode === 'upi' ? 'upiOrder' : 'cashOrder'] += p.amt;
+  // MB का नियम (set.ordUp): ऑर्डर का नकद (ऑनलाइन वाले छोड़कर) सीधे ऊपर वाले गल्ले में
+  for (const o of orders) if (!o.del) for (const p of o.pays || []) if (p.mode !== 'khata') get(p.at)[p.mode === 'upi' ? 'upiOrder' : set && set.ordUp && o.src !== 'web' ? 'upOrder' : 'cashOrder'] += p.amt;
+  // रात को गल्ला गिनकर निकली बिना बिल वाली बिक्री (MB जैसा)
+  for (const x of days) if (x.closedAt && (x.xcash || x.xupi)) { const d = get(x.id + 'T12:00:00'); d.xcash += x.xcash || 0; d.xupi += x.xupi || 0; d.cashSales += x.xcash || 0; d.upiSales += x.xupi || 0; }
   // सप्लायर को दिया
   for (const t of stx) if (!t.del && t.kind === 'pay') get(t.at)[t.from === 'upper' ? 'supUpper' : t.from === 'upi' ? 'supUpi' : 'supCash'] += t.amt;
   return idx;
@@ -93,6 +96,7 @@ export function upperBal(data) {
   for (const x of data.days || []) if (x.closedAt && x.id >= from) bal += x.moved || 0;
   for (const x of data.expenses || []) if (!x.del && dayKey(x.at) >= from) bal += x.kind === 'up-in' ? x.amt : x.kind === 'up-out' ? -x.amt : 0;
   for (const t of data.stx || []) if (!t.del && t.kind === 'pay' && t.from === 'upper' && dayKey(t.at) >= from) bal -= t.amt;
+  if (data.set && data.set.ordUp) for (const o of data.orders || []) if (!o.del && o.src !== 'web') for (const p of o.pays || []) if (p.mode !== 'khata' && p.mode !== 'upi' && dayKey(p.at) >= from) bal += p.amt;
   return bal;
 }
 

@@ -22,7 +22,7 @@ import { drawLogo2, drawIcon, variants, ICON_FOR } from './logogen.js';
 import { BILL_THEMES, LOGO_COLORS, LOGO_DESIGNS, defaultLetters, drawLogo, fontsReady, logoFromFile, signFromFile, trimCanvas, billImage, statementImage, posterImage, statusImage, shareFile } from './brand.js';
 import { festOn, upcoming, greetFor, QUOTES, quoteIndex } from './days.js';
 
-const VERSION = '1.2.2';
+const VERSION = '1.3.0';
 const DEF = { lang: 'hi', mode: 'full', shop: { name: '', owner: '', phone: '', vpa: '', addr: '', fssai: '' }, large: false, demo: false, onboarded: false, wa: true, billTheme: 'maroon', welcome: 0, cash: null, cat: '' };
 const S = { brand: { logo: '', sign: '', logoCfg: null }, set: structuredClone(DEF), customers: [], entries: [], items: [], bills: [], expenses: [], days: [], orders: [], suppliers: [], stx: [], drows: [], ui: { q: '', tab: 'all' }, entry: null, bill: null, galla: {}, sheet: null, pickMode: 'full' };
 const $app = document.getElementById('app');
@@ -442,6 +442,22 @@ function vItems() {
   <div class="list">${list.map((i) => `<button class="item" data-act="item-open" data-id="${esc(i.id)}"><span class="grow name">${esc(i.name)}</span><span class="num">${esc(rateTxt(i.rate, i.unit, i.per || 1))}</span></button>`).join('') || `<div class="empty">${L('अभी कोई सामान नहीं। ऊपर “+ सामान” दबाएँ, या बिल बनाते समय नाम लिखकर जोड़ें।', 'No items yet. Tap “+ Item”, or add while billing.')}</div>`}</div></main>`;
 }
 
+// ---------- MB जैसा रात का हिसाब: गल्ला गिनकर बिना बिल वाली बिक्री ----------
+const xs = () => S.set.xsale === true;
+function xsCalc(key, counted, paytm) {
+  const g = dayCash(key, S), base = g.expected - (g.xcash || 0), appUpi = g.upiTotal - (g.xupi || 0);
+  return { xcash: counted !== null && counted > base ? counted - base : 0, short: counted !== null && counted < base ? base - counted : 0, xupi: paytm > appUpi ? paytm - appUpi : 0, upiGap: paytm && paytm < appUpi ? appUpi - paytm : 0, appUpi };
+}
+function xsTxt(key, counted, paytmStr) {
+  if (counted === null || Number.isNaN(counted)) return '';
+  const x = xsCalc(key, counted, toPaise(paytmStr || '0') || 0);
+  return x.xcash ? `<span class="got">+ ${L('बिना बिल की नकद बिक्री', 'Unbilled cash sales')}: ${fmt(x.xcash)}</span>` : x.short ? `<span class="due">${fmt(x.short)} ${L('कम है — कोई खर्च लिखना छूटा?', 'short — any expense not written?')}</span>` : `<span class="got">✓ ${L('बराबर है', 'Matches')}</span>`;
+}
+function upiTxt(key, paytmStr) {
+  const p = toPaise(paytmStr || '0') || 0; if (!(p > 0)) return '';
+  const x = xsCalc(key, null, p);
+  return x.xupi ? `<span class="got">+ ${L('बिना बिल की UPI बिक्री', 'Unbilled UPI sales')}: ${fmt(x.xupi)}</span>` : x.upiGap ? `<span style="color:var(--gold-ink)">⚠️ ${L(`ऐप में UPI ${fmt(x.appUpi)} दर्ज है — Paytm से ${fmt(x.upiGap)} ज़्यादा। कोई UPI ग़लत लिखा गया?`, `App has ${fmt(x.appUpi)} UPI — ${fmt(x.upiGap)} more than Paytm.`)}</span>` : `<span class="got">✓ ${L('UPI बराबर', 'UPI matches')}</span>`;
+}
 // ---------- गल्ला ----------
 function diffTxt(diff) {
   if (diff === null || Number.isNaN(diff)) return '';
@@ -457,7 +473,7 @@ function vGalla(r) {
   const key = r.q.get('d') || todayKey();
   const g = dayCash(key, S);
   const X = S.expenses.filter((x) => !x.del && dayKey(x.at) === key).sort((a, b) => (a.at < b.at ? 1 : -1));
-  if (S.galla.key !== key) S.galla = { key, counted: g.counted === null ? '' : String(g.counted / 100), moved: g.moved ? String(g.moved / 100) : '' };
+  if (S.galla.key !== key) { const dd = S.days.find((x) => x.id === key) || {}; S.galla = { key, counted: g.counted === null ? '' : String(g.counted / 100), moved: g.moved ? String(g.moved / 100) : '', paytm: dd.paytm ? String(dd.paytm / 100) : '' }; }
   const st = S.galla;
   const counted = st.counted === '' ? null : toPaise(st.counted);
   const row = (t, v, cls = '') => `<div class="sumrow"><span>${t}</span><b class="${cls}">${v}</b></div>`;
@@ -465,7 +481,7 @@ function vGalla(r) {
   return `<main class="screen"><h1 class="h1">${L('गल्ला', 'Cash drawer')}</h1>${dayNav('#/galla', key)}
   ${g.noBase ? `<div class="card gold"><b>${L('पहले एक बार अभी का पैसा लिखें', 'First, enter your cash in hand once')}</b><p style="margin:.3rem 0 .6rem;font-size:.92rem">${L('गल्ला गिनकर लिखें — तभी रोज़ का हिसाब बराबर मिलेगा।', 'Count the drawer and enter it, so the daily total matches.')}</p><button class="btn primary block" data-act="cash-open">${L('गल्ले का पैसा लिखें', 'Enter cash in hand')}</button></div>` : ''}
   <div class="card"><div class="sumrow" style="align-items:center"><span>${L('सुबह गल्ले में', 'Opening cash')}</span><button class="btn small" data-act="open-edit">${g.noBase ? L('— लिखें', '— set') : fmt(g.opening)} ✎</button></div>
-  ${row('+ ' + L('नकद बिक्री', 'Cash sales'), fmt(g.cashSales), 'got')}${row('+ ' + L('उधार वसूली (नकद)', 'Credit collected (cash)'), fmt(g.cashCollect), 'got')}${g.cashOrder ? row('+ ' + L('ऑर्डर का पैसा (नकद)', 'Order payments (cash)'), fmt(g.cashOrder), 'got') : ''}
+  ${row('+ ' + L('नकद बिक्री', 'Cash sales') + (g.xcash ? ` <span class="sub">(${L('बिना बिल', 'unbilled')} ${fmt(g.xcash)})</span>` : ''), fmt(g.cashSales), 'got')}${row('+ ' + L('उधार वसूली (नकद)', 'Credit collected (cash)'), fmt(g.cashCollect), 'got')}${g.cashOrder ? row('+ ' + L('ऑर्डर का पैसा (नकद)', 'Order payments (cash)'), fmt(g.cashOrder), 'got') : ''}
   ${row('− ' + L('दुकान के खर्च', 'Shop expenses'), fmt(g.shopExp), 'due')}${row('− ' + L('घर के लिए निकाला', 'Taken for home'), fmt(g.homeExp), 'due')}${g.supCash ? row('− ' + L('सप्लायर को दिया', 'Paid to suppliers'), fmt(g.supCash), 'due') : ''}
   <div style="height:1px;background:var(--line-2);margin:.4rem 0"></div>
   <div class="sumrow" style="align-items:center"><b>${L('गल्ले में होना चाहिए', 'Should be in drawer')}</b><b class="big" style="font-size:1.5rem">${fmt(g.expected)}</b></div></div>
@@ -477,13 +493,18 @@ function vGalla(r) {
   <div class="grid2" style="margin-top:.5rem"><button class="btn small" data-act="exp-add" data-k="up-in">+ ${L('डाला', 'Put in')}</button><button class="btn small" data-act="exp-add" data-k="up-out">− ${L('निकाला', 'Took out')}</button></div>
   ${UP.length ? `<div class="list" style="margin-top:.5rem">${UP.map((x) => `<button class="item" data-act="exp-open" data-id="${esc(x.id)}"><span class="grow"><span class="name" style="display:block">${esc(x.note || (x.kind === 'up-in' ? L('डाला', 'Put in') : L('निकाला', 'Took out')))}</span><span class="sub">${timeOf(x.at)}</span></span><b class="num ${x.kind === 'up-in' ? 'got' : 'due'}">${x.kind === 'up-in' ? '+' : '−'} ${fmt(x.amt)}</b></button>`).join('')}</div>` : ''}
   ${g.moved && g.closed ? `<div class="sub" style="margin-top:.4rem">${L('आज दिन बंद पर ऊपर रखा', 'Moved up at close today')}: ${fmt(g.moved)}</div>` : ''}</div>
+  ${g.upOrder ? `<div class="card">${row(L('ऑर्डर का नकद → ऊपर वाले गल्ले में', 'Order cash → kept-aside'), fmt(g.upOrder))}</div>` : ''}
   <div class="card ${g.closed ? 'got' : 'gold'}"><b>${g.closed ? L('दिन बंद हो गया ✓', 'Day closed ✓') : L('दिन बंद करें', 'Close the day')}</b>
   <form data-form="close" style="display:flex;flex-direction:column;gap:.6rem;margin-top:.5rem">
   <div><label class="lbl" for="gc">${L('गल्ला गिनकर लिखें', 'Count the drawer and enter')}</label><div class="field"><span class="muted">₹</span><input id="gc" name="counted" data-in="gc" inputmode="decimal" maxlength="9" value="${esc(st.counted)}" placeholder="0"></div></div>
-  <p data-diff style="margin:0;font-weight:700">${diffTxt(counted === null ? null : counted - g.expected)}</p>
+  <p data-diff style="margin:0;font-weight:700">${xs() ? xsTxt(key, counted, st.paytm) : diffTxt(counted === null ? null : counted - g.expected)}</p>
+  ${xs() ? `<div><label class="lbl" for="gp">${L('आज UPI / Paytm में कुल कितना आया? (Paytm ऐप में देखकर)', 'Total UPI / Paytm received today? (from the Paytm app)')}</label><div class="field"><span class="muted">₹</span><input id="gp" name="paytm" data-in="gp" inputmode="decimal" maxlength="9" value="${esc(st.paytm || '')}" placeholder="${L('ज़रूरी नहीं', 'Optional')}"></div></div><p data-upi style="margin:0;font-weight:600">${upiTxt(key, st.paytm)}</p>` : ''}
   <div><label class="lbl" for="gm">${L('इसमें से ऊपर वाले गल्ले में रखा (ज़रूरी नहीं)', 'Of this, moved aside (optional)')}</label><div class="field"><span class="muted">₹</span><input id="gm" name="moved" data-in="gm" inputmode="decimal" maxlength="9" value="${esc(st.moved)}" placeholder="0"></div></div>
   <p class="sub" data-next style="margin:0">${nextTxt(counted, st.moved)}</p><p class="due" data-err style="margin:0;font-weight:600"></p>
-  <button class="btn ${g.closed ? '' : 'primary'} block" type="submit">${g.closed ? L('बदलाव सेव करें', 'Save changes') : L('दिन बंद करें', 'Close day')}</button></form></div></main>`;
+  <button class="btn ${g.closed ? '' : 'primary'} block" type="submit">${g.closed ? L('बदलाव सेव करें', 'Save changes') : L('दिन बंद करें', 'Close day')}</button></form></div>
+  <div class="card"><b>${L('गल्ले के नियम', 'Drawer rules')}</b>
+  <div class="row between" style="padding:.35rem 0;gap:.6rem"><span style="font-size:.93rem">${L('बिना बिल वाली बिक्री रात को गल्ला गिनकर निकालें (MB जैसा)', 'Work out unbilled sales from the night count (MB style)')}</span><button class="toggle ${xs() ? 'on' : ''}" data-act="gl-set" data-k="xsale" aria-pressed="${xs()}" aria-label="${L('बिना बिल वाली बिक्री', 'Unbilled sales')}"></button></div>
+  <div class="row between" style="padding:.35rem 0;gap:.6rem"><span style="font-size:.93rem">${L('ऑर्डर का नकद पैसा ऊपर वाले गल्ले में (ऑनलाइन वाले छोड़कर)', 'Order cash goes to the kept-aside drawer (except online)')}</span><button class="toggle ${S.set.ordUp ? 'on' : ''}" data-act="gl-set" data-k="ordUp" aria-pressed="${!!S.set.ordUp}" aria-label="${L('ऑर्डर का नकद ऊपर', 'Order cash aside')}"></button></div></div></main>`;
 }
 
 // ---------- दुकान की पहचान, पहली बार का सेटअप, लोगो मेकर ----------
@@ -2302,7 +2323,9 @@ async function onSubmit(ev) {
     if (!(counted >= 0)) return formErr(f, L('गिना हुआ पैसा लिखें', 'Enter the counted cash'));
     if (!(moved >= 0) || moved > counted) return formErr(f, L('ऊपर रखा पैसा, गिने हुए से ज़्यादा नहीं हो सकता', 'Moved cannot be more than counted'));
     const key = route().q.get('d') || todayKey(), day = S.days.find((x) => x.id === key) || { id: key };
-    await putRec('days', { ...day, counted, moved, closedAt: day.closedAt || new Date().toISOString() }); S.galla = {};
+    const paytm = d.paytm ? toPaise(d.paytm) : 0, x = xs() ? xsCalc(key, counted, paytm) : { xcash: 0, xupi: 0 };
+    if (d.paytm && !(paytm >= 0)) return formErr(f, L('UPI की रकम सही लिखें', 'Enter a valid UPI amount'));
+    await putRec('days', { ...day, counted, moved, paytm: paytm || 0, xcash: x.xcash, xupi: x.xupi, closedAt: day.closedAt || new Date().toISOString() }); S.galla = {};
     render(); toast(L('दिन बंद हो गया ✓', 'Day closed ✓'));
   }
   if (kind === 'entry-edit') {
@@ -2541,6 +2564,7 @@ const ACT = {
   ask: () => { if (!pro('voice')) return; ASK.a = ''; ASK.q = ''; openSheet({ type: 'ask' }); askMic(); },
   'ask-mic': () => askMic(),
   'ask-q': (t) => askRun(t.dataset.q),
+  'gl-set': async (t) => { const k = t.dataset.k; S.set[k] = k === 'xsale' ? !xs() : !S.set[k]; await saveSet(); S.galla = {}; render(); },
   'cloud-login': () => cloudLogin(false),
   'push-on': async () => {
     if (!CL.st) { toast(L('पहले Google से लॉगिन करें', 'Log in with Google first')); return; }
@@ -2687,6 +2711,8 @@ const ACT = {
       const sh = S.set.shop || {};
       S.set.shop = { ...sh, name: sh.name || R.shop.name, phone: sh.phone || R.shop.phone, addr: sh.addr || R.shop.addr, owner: sh.owner || R.shop.owner, vpa: sh.vpa || R.shop.vpa, fssai: sh.fssai || R.shop.fssai };
       if (R.loyalOn) S.set.loyal = { ...loyal(), on: true, per: 50 };
+      if (S.set.xsale === undefined) S.set.xsale = true;
+      if (S.set.ordUp === undefined) S.set.ordUp = true;
       S.set.mbImported = { at: new Date().toISOString(), file: MBI.file, n: R.customers.length };
       await saveSet(); normalize();
       MBI.done = mbOnlyTotals(); toast(L('✓ हिसाब आ गया', '✓ Imported'));
@@ -2832,10 +2858,11 @@ document.addEventListener('input', (ev) => {
   if (k === 'bcq') keep(C(), 'cq');
   if (k === 'iq') keep(S.ui, 'iq');
   if (k === 'stq') keep(S.ui, 'stq');
-  if (k === 'gc' || k === 'gm') {
-    S.galla[k === 'gc' ? 'counted' : 'moved'] = ev.target.value;
+  if (k === 'gc' || k === 'gm' || k === 'gp') {
+    S.galla[k === 'gc' ? 'counted' : k === 'gm' ? 'moved' : 'paytm'] = ev.target.value;
     const g = dayCash(S.galla.key, S), c = S.galla.counted === '' ? null : toPaise(S.galla.counted);
-    $app.querySelector('[data-diff]').innerHTML = diffTxt(c === null ? null : c - g.expected);
+    $app.querySelector('[data-diff]').innerHTML = xs() ? xsTxt(S.galla.key, c, S.galla.paytm) : diffTxt(c === null ? null : c - g.expected);
+    const up = $app.querySelector('[data-upi]'); if (up) up.innerHTML = upiTxt(S.galla.key, S.galla.paytm);
     $app.querySelector('[data-next]').innerHTML = nextTxt(c, S.galla.moved);
   }
   if (k === 'note') S.entry.note = ev.target.value;
