@@ -17,6 +17,7 @@ with sync_playwright() as p:
     check(pg.locator('main svg rect').count() == n and 'कुल बिक्री' in main() and 'सबसे ज़्यादा बिकने वाला सामान' in main(), f'रिपोर्ट: {n} दिन का चार्ट, सबसे ज़्यादा बिकने वाला सामान')
     pg.screenshot(path='/tmp/dd_x1_report.png', full_page=True)
     pg.goto(BASE + '#/poster'); pg.wait_for_selector('[data-act="pk-make"]')
+    pg.click('[data-act="pk-kind"][data-k="rate"]'); pg.wait_for_timeout(100)
     check(pg.locator('.chip.on').count() >= 6, 'रेट लिस्ट के लिए सामान पहले से चुने')
     pg.click('[data-act="pk-make"]'); pg.wait_for_function("document.querySelector('#posterprev') && document.querySelector('#posterprev').naturalWidth === 1080", timeout=8000)
     def save(fn):

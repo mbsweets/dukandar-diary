@@ -4,6 +4,7 @@ import { dayKey, addDays, dayCash, stockOf, isLow } from './shop.js';
 import { buckets, nextDay, itemDay, oDue, supBal, catOf, timeTxt } from './orders.js';
 import { summary } from './ledger.js';
 import { rowEmpty, collectList } from './dist.js';
+import { festOn } from './days.js';
 
 const PREP_CATS = ['sweets', 'dairy', 'bakery', 'restaurant'];
 /** शुरुआती सेटिंग — दुकानदार "और → सूचनाएँ" में बदल सकता है */
@@ -15,6 +16,7 @@ export const remDefaults = (cat) => ({
   udhar: { on: true, t: '10:00', day: 0 },
   backup: { on: true, t: '21:00', day: 0 },
   stock: { on: true, t: '09:30' },
+  status: { on: true, t: '08:00' },
   dorder: { on: true, t: '14:00' }, dsend: { on: true, t: '16:00' }, dlv: { on: true, t: '06:30' }, collect: { on: true, t: '19:00' }
 });
 export const remCfg = (set) => { const d = remDefaults(set.cat), r = set.rem || {}; for (const k in d) d[k] = { ...d[k], ...(r[k] || {}) }; return d; };
@@ -81,6 +83,12 @@ export function remindersFor(D, st, now = Date.now()) {
   if (cfg.udhar.on && dow === Number(cfg.udhar.day)) {
     const s = summary(st.customers || [], st.entries || [], now), old = s.rows.filter((r) => r.bal > 0 && r.dueDays >= 30);
     if (old.length) add('udhar', D, cfg.udhar.t, `पुराना उधार: ${old.length} ग्राहक`, `30 दिन से ज़्यादा पुराना ${fmt(old.reduce((t, r) => t + r.bal, 0))} बाकी — WhatsApp पर याद दिलाएँ`, '#/khata');
+  }
+  if (cfg.status.on) {
+    const f = festOn(D)[0], k = festOn(addDays(D, 1)).find((x) => !['day', 'nat'].includes(x.kind));
+    if (f) add('status', D, cfg.status.t, `आज ${f.hi} — शुभकामना स्टेटस लगाएँ`, 'दुकान के नाम-लोगो वाला पोस्टर एक टैप में तैयार — WhatsApp स्टेटस पर लगाएँ', '#/poster?k=greet');
+    else if (k) add('status', D, cfg.status.t, `कल ${k.hi} — आज ही स्टेटस और ऑर्डर की तैयारी`, 'शुभकामना या ऑफ़र पोस्टर लगाएँ — ग्राहक पहले से ऑर्डर देंगे', '#/poster?k=greet');
+    else add('status', D, cfg.status.t, 'आज का सुविचार स्टेटस लगाएँ', 'दुकान के नाम-लोगो वाला सुविचार पोस्टर तैयार — WhatsApp स्टेटस पर लगाएँ', '#/poster?k=quote');
   }
   if (cfg.backup.on && dow === Number(cfg.backup.day)) {
     const last = st.set.lastBackup ? dayKey(st.set.lastBackup) : '';

@@ -35,16 +35,27 @@ test('याद: गल्ला, ऑर्डर, तैयारी, सप्
 });
 
 test('याद: बंद करें, दिन बंद हो चुका, उधार मोड, समय से पहले नहीं', () => {
-  const st = base(); st.set.rem = { prep: { on: false }, udhar: { on: false }, backup: { on: false } }; st.days = [{ id: D, closedAt: at(D, 20), counted: 0 }];
+  const st = base(); st.set.rem = { prep: { on: false }, udhar: { on: false }, backup: { on: false }, status: { on: false } }; st.days = [{ id: D, closedAt: at(D, 20), counted: 0 }];
   const r = remindersFor(D, st);
   // तैयारी बंद, पर ऑर्डर #2 में अपनी अलग याद लगी है — वो आएगी; #1 वाली नहीं
   assert.deepEqual(r.map((x) => x.id).sort(), ['orders:' + D, 'prep:o2:2026-12-14', 'sup:s1:' + D]);
   const u = remindersFor(D, { ...base(), set: { mode: 'udhar', cat: 'kirana' } });
   assert.ok(!u.some((x) => ['galla', 'orders', 'prep'].includes(x.kind)));
   const all = remindersFor(D, base());
-  assert.equal(dueNow(all, new Date(at(D, 8)).getTime()).length, 0);
+  assert.equal(dueNow(all, new Date(at(D, 8)).getTime() - 60000).length, 0);
   const at11 = new Date(at(D, 11)).getTime();
   assert.ok(dueNow(all, at11).some((x) => x.kind === 'orders'));
   assert.ok(!dueNow(all, at11, ['orders:' + D]).some((x) => x.kind === 'orders'));
   assert.equal(remCfg({ cat: 'kirana' }).prep.days, 1);
+});
+
+test('रोज़ का स्टेटस: त्योहार के दिन शुभकामना, पहले दिन तैयारी, बाकी दिन सुविचार', () => {
+  const st = base();
+  const x = remindersFor('2026-12-25', st).find((r) => r.kind === 'status');
+  assert.ok(x && x.title.includes('क्रिसमस') && x.url === '#/poster?k=greet');
+  const e = remindersFor('2026-12-31', st).find((r) => r.kind === 'status');
+  assert.ok(e && e.title.startsWith('कल') && e.url === '#/poster?k=greet');
+  const q = remindersFor('2026-12-10', st).find((r) => r.kind === 'status');
+  assert.ok(q && q.url === '#/poster?k=quote');
+  assert.ok(!remindersFor('2026-12-10', { ...st, set: { ...st.set, rem: { status: { on: false } } } }).some((r) => r.kind === 'status'));
 });

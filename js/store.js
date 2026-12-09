@@ -98,3 +98,16 @@ export async function wipe(stores = DATA) {
     await new Promise((res, rej) => { const t = db.transaction(s, 'readwrite'); t.objectStore(s).clear(); t.oncomplete = res; t.onerror = () => rej(t.error); });
   }
 }
+
+// ---------- क्लाउड सिंक के लिए ----------
+/** क्लाउड से आया रिकॉर्ड — ops में दर्ज नहीं (वरना वापस ऊपर चला जाता) */
+export async function rawPut(store, obj) {
+  if (!db) { mem[store].set(obj.id ?? obj.k, structuredClone(obj)); return; }
+  await new Promise((res, rej) => { const t = db.transaction(store, 'readwrite'); t.objectStore(store).put(obj); t.oncomplete = res; t.onerror = () => rej(t.error); t.onabort = () => rej(t.error); });
+}
+export const opsAll = () => all('ops');
+export async function delOps(ids) {
+  if (!ids.length) return;
+  if (!db) { ids.forEach((i) => mem.ops.delete(i)); return; }
+  await new Promise((res, rej) => { const t = db.transaction('ops', 'readwrite'), s = t.objectStore('ops'); ids.forEach((i) => s.delete(i)); t.oncomplete = res; t.onerror = () => rej(t.error); });
+}
