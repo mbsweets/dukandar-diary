@@ -6,6 +6,7 @@ import { summary } from './ledger.js';
 import { rowEmpty, collectList } from './dist.js';
 import { festOn } from './days.js';
 import { promiseState, eventsOn, festSoon } from './pro.js';
+import { milkNeed } from './milk.js';
 
 const PREP_CATS = ['sweets', 'dairy', 'bakery', 'restaurant'];
 /** शुरुआती सेटिंग — दुकानदार "और → सूचनाएँ" में बदल सकता है */
@@ -19,6 +20,7 @@ export const remDefaults = (cat) => ({
   stock: { on: true, t: '09:30' },
   status: { on: true, t: '08:00' },
   promise: { on: true, t: '09:30' }, bday: { on: true, t: '09:00' }, fest: { on: true, t: '10:00' },
+  milkneed: { on: true, t: '14:00' }, week: { on: true, t: '21:30' }, month: { on: true, t: '09:15' },
   dorder: { on: true, t: '14:00' }, dsend: { on: true, t: '16:00' }, dlv: { on: true, t: '06:30' }, collect: { on: true, t: '19:00' }
 });
 export const remCfg = (set) => { const d = remDefaults(set.cat), r = set.rem || {}; for (const k in d) d[k] = { ...d[k], ...(r[k] || {}) }; return d; };
@@ -104,6 +106,12 @@ export function remindersFor(D, st, now = Date.now()) {
     const f = festSoon(D, 7).find((x) => [7, 3, 1].includes(Math.round((Date.parse(x.d) - Date.parse(D)) / 86400e3)));
     if (f) add('fest', D, cfg.fest.t, `${f.hi} ${Math.round((Date.parse(f.d) - Date.parse(D)) / 86400e3)} दिन में 🎆`, 'क्या-कितना बनाना/मँगाना है — तैयारी सूची देखें', '#/fest');
   }
+  if (cfg.milkneed.on && st.set.mode === 'full' && (st.items || []).some((i) => !i.del && Number(i.milk) > 0)) {
+    const iday = (o, it) => it.date || o.day, a = milkNeed(st.orders || [], st.items || [], addDays(D, 1), iday).l, b = milkNeed(st.orders || [], st.items || [], addDays(D, 2), iday).l;
+    if (a + b > 0) add('milkneed', D, cfg.milkneed.t, `ऑर्डर के लिए दूध: कल ${a} L · परसों ${b} L`, 'दूध वाले को बता दें — मिठाई वार हिसाब देखें', '#/milkneed');
+  }
+  if (cfg.week.on && dow === 0) add('week', D, cfg.week.t, 'हफ़्ते की रिपोर्ट तैयार', 'इस हफ़्ते की बिक्री, उधार और खर्च — एक नज़र में', '#/report');
+  if (cfg.month.on && D.endsWith('-01')) { const pm = new Date(at(D, '12:00')); pm.setMonth(pm.getMonth() - 1); add('month', D, cfg.month.t, 'पिछले महीने की रिपोर्ट तैयार', 'बिक्री, मुनाफ़ा, GST — PDF भी बना सकते हैं', '#/report?m=' + dayKey(pm).slice(0, 7)); }
   if (cfg.backup.on && dow === Number(cfg.backup.day)) {
     const last = st.set.lastBackup ? dayKey(st.set.lastBackup) : '';
     if (!last || last < addDays(D, -6)) add('backup', D, cfg.backup.t, 'बैकअप फ़ाइल बना लें', 'और → बैकअप फ़ाइल बनाएँ → Google Drive या WhatsApp पर खुद को भेज दें', '#/more');

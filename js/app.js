@@ -4,24 +4,25 @@ import { summary, account, timeline, filterRows, reminderText, entryText, cleanP
 import { qrSvg } from './qr.js';
 import * as cloud from './cloud.js';
 import { GST_RATES, GSTIN_RE, gstCalc, gstMonth, csv, rup, half } from './gst.js';
-import { milkDay, milkMonth, planOn, pruneEx, ml } from './milk.js';
+import { milkDay, milkMonth, planOn, pruneEx, ml, milkNeed } from './milk.js';
 import { insights } from './insight.js';
 import { proState, PRO_FEATURES } from './plan.js';
 import * as prn from './print.js';
 import { festSoon, festPrep, promiseState, eventsOn, slowItems, askIntent } from './pro.js';
+import { mbToDD, parseCatalogMilk, MB_MILK } from './mbimport.js';
 import { monthReport, points } from './report.js';
 import { rowId, rowLines, rowAmt, rowEmpty, coTotals, coOrderText, coSum, itemOrderTxt, pkName, packsFor, crateBal, prevQ, collectList, shopSort, delivText } from './dist.js';
 import { parseSpeech } from './voice.js';
 import { demoData } from './demo.js';
 import { nameMatches } from './names.js';
 import { billTotal, lineAmt, dayKey, addDays, dayCash, topItems, billText, parseBillSpeech, dayIndex, UNIT_LIST, perOf, stepOf, startQty, rateTxt, upperBal, stockOf, isLow, profitOf } from './shop.js';
-import { oTotal, oPaid, oDue, oState, nextDay, buckets, orderText, timeTxt, supBal, CATS, catOf, unitsFor, buyLines, buyNote } from './orders.js';
+import { oTotal, oPaid, oDue, oState, itemDay, nextDay, buckets, orderText, timeTxt, supBal, CATS, catOf, unitsFor, buyLines, buyNote } from './orders.js';
 import { remindersFor, dueNow, remCfg } from './remind.js';
 import { drawLogo2, drawIcon, variants, ICON_FOR } from './logogen.js';
 import { BILL_THEMES, LOGO_COLORS, LOGO_DESIGNS, defaultLetters, drawLogo, fontsReady, logoFromFile, signFromFile, trimCanvas, billImage, statementImage, posterImage, statusImage, shareFile } from './brand.js';
 import { festOn, upcoming, greetFor, QUOTES, quoteIndex } from './days.js';
 
-const VERSION = '1.1.0';
+const VERSION = '1.2.0';
 const DEF = { lang: 'hi', mode: 'full', shop: { name: '', owner: '', phone: '', vpa: '', addr: '', fssai: '' }, large: false, demo: false, onboarded: false, wa: true, billTheme: 'maroon', welcome: 0, cash: null, cat: '' };
 const S = { brand: { logo: '', sign: '', logoCfg: null }, set: structuredClone(DEF), customers: [], entries: [], items: [], bills: [], expenses: [], days: [], orders: [], suppliers: [], stx: [], drows: [], ui: { q: '', tab: 'all' }, entry: null, bill: null, galla: {}, sheet: null, pickMode: 'full' };
 const $app = document.getElementById('app');
@@ -157,7 +158,7 @@ function renderInner() {
   if (locked()) { $app.innerHTML = vLock(); return; }
   const r = route();
   let html;
-  if (!S.set.onboarded) html = r.name === 'setup' ? vSetup() : vStart();
+  if (!S.set.onboarded) html = r.name === 'setup' ? vSetup() : r.name === 'mbimport' ? vMbImport() : vStart();
   else switch (r.name) {
     case 'home': html = S.set.mode === 'udhar' ? vKhata() : isDist() ? vDHome() : vHome(); break;
     case 'dorder': html = vDOrder(r); break;
@@ -193,11 +194,13 @@ function renderInner() {
     case 'milk': html = vMilk(r); break;
     case 'fest': html = vFest(r); break;
     case 'promises': html = vPromises(); break;
+    case 'mbimport': html = vMbImport(); break;
+    case 'milkneed': html = vMilkNeed(); break;
     default: history.replaceState(null, '', homeRoute()); html = S.set.mode === 'udhar' ? vKhata() : vHome();
   }
   const banner = S.set.onboarded && S.set.demo ? `<div class="banner" role="status">${ic('spark', 18)}<span class="grow">${L('यह डेमो दुकान है — नमूने का हिसाब।', 'This is a demo shop with sample data.')}</span><button class="btn small" data-act="demo-end">${L('असली हिसाब शुरू करें', 'Start real')}</button></div>` : '';
   const memo = S.saveErr ? `<div class="banner" role="alert" style="background:#FBE3E0;color:#8A1C14">${L('पिछला बदलाव सेव नहीं हुआ — बैकअप फ़ाइल बनाएँ और फ़ोन में जगह खाली करें।', 'Last change was not saved — make a backup and free up space.')}</div>` : db.isMemory() ? `<div class="banner" role="alert">${L('इस ब्राउज़र में डेटा सेव नहीं हो पा रहा। बैकअप फ़ाइल ज़रूर बनाएँ।', 'Data cannot be saved in this browser. Please make a backup file.')}</div>` : '';
-  $app.innerHTML = banner + memo + html + (S.set.onboarded && !['entry', 'c', 'trash', 'billnew', 'items', 'welcome', 'brand', 'logo', 'o', 'onew', 'sup', 's', 'notify', 'collect', 'cos', 'report', 'poster', 'plan', 'stock', 'scan', 'online', 'inbox', 'milk', 'fest', 'promises'].includes(r.name) ? vTabs(r) : '');
+  $app.innerHTML = banner + memo + html + (S.set.onboarded && !['entry', 'c', 'trash', 'billnew', 'items', 'welcome', 'brand', 'logo', 'o', 'onew', 'sup', 's', 'notify', 'collect', 'cos', 'report', 'poster', 'plan', 'stock', 'scan', 'online', 'inbox', 'milk', 'fest', 'promises', 'mbimport', 'milkneed'].includes(r.name) ? vTabs(r) : '');
   renderSheet();
   const f = $app.querySelector('[data-autofocus]'); if (f) f.focus();
   if (r.raw !== lastRaw) { window.scrollTo(0, 0); lastRaw = r.raw; }
@@ -318,7 +321,7 @@ function vCustomer(id) {
   <span class="av ${k}">${esc(ini(c.name))}</span><div class="grow"><h1 class="h2">${esc(c.name)}</h1><div class="sub">${esc(phone)}${isDist() ? ` · ${esc(cycleTxt(c.cycle))}${c.route ? ' · ' + esc(c.route) : ''}` : ''}</div></div>
   ${c.phone ? `<a class="icon-btn" href="tel:+91${esc(c.phone)}" aria-label="${L('कॉल करें', 'Call')}">${ic('call', 20)}</a>` : ''}<button class="icon-btn" data-act="cust-edit" aria-label="${L('ग्राहक बदलें', 'Edit customer')}">${ic('edit', 20)}</button></div>
   <div class="card"><div class="row between"><span class="muted">${a.bal > 0 ? L('लेना है', 'To collect') : a.bal < 0 ? L('एडवांस जमा है', 'Advance') : L('हिसाब बराबर', 'Settled')}</span>${a.dueDays >= 1 ? `<span class="tag ${a.dueDays >= 30 ? 'due' : 'gold'}">${a.dueDays} ${L('दिन से बकाया', 'days due')}</span>` : ''}</div>
-  <div class="big ${k === 'due' ? 'due' : k === 'got' ? 'got' : ''}" style="font-size:2.1rem">${fmt(Math.abs(a.bal))}</div>${loyalOn() ? `<div class="sub" style="margin-top:.2rem">⭐ ${points(id, S.bills, loyal().per).bal} ${L('पॉइंट', 'points')}</div>` : ''}${isDist() ? (() => { const cb = Object.entries(crateBal(S.drows, id)).filter(([, v]) => v); return cb.length ? `<div class="sub" style="margin-top:.3rem">${cb.map(([co, v]) => `${esc(coName(co))}: ${v} ${L('कैरेट दुकान पर', 'crates at shop')}`).join(' · ')}</div>` : ''; })() : ''}</div>
+  <div class="big ${k === 'due' ? 'due' : k === 'got' ? 'got' : ''}" style="font-size:2.1rem">${fmt(Math.abs(a.bal))}</div>${loyalOn() ? `<div class="sub" style="margin-top:.2rem">⭐ ${points(id, S.bills, loyal().per, (cust(id) || {}).ptsOpen || 0).bal} ${L('पॉइंट', 'points')}</div>` : ''}${isDist() ? (() => { const cb = Object.entries(crateBal(S.drows, id)).filter(([, v]) => v); return cb.length ? `<div class="sub" style="margin-top:.3rem">${cb.map(([co, v]) => `${esc(coName(co))}: ${v} ${L('कैरेट दुकान पर', 'crates at shop')}`).join(' · ')}</div>` : ''; })() : ''}</div>
   ${a.bal > 0 ? `<div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.5rem">${act('remind-wa', 'wa', 'WhatsApp', 'background:var(--got-soft);border-color:var(--got-soft);color:var(--got)')}${act('remind-sms', 'sms', 'SMS')}${act('qr-cust', 'upi', L('QR से लें', 'QR'))}${act('stmt-img', 'doc', L('पूरा खाता', 'Statement'))}</div>
   <div class="card sand"><div class="sub" style="font-weight:700">${L('रिमाइंडर ऐसा जाएगा', 'Reminder preview')}</div><div style="font-size:.92rem;white-space:pre-line">${esc(reminder(c, a.bal))}</div></div>` : ''}
   ${promiseBox(c, a.bal)}
@@ -402,7 +405,7 @@ function vBillNew() {
   const quick = topItems(S.bills, S.items, 8);
   const c = B.cid ? cust(B.cid) : null;
   const bal = c ? account(entriesOf(c.id)).bal : 0;
-  const wantC = B.pay === 'udhar' || loyalOn(), pts = c && loyalOn() ? points(c.id, S.bills, loyal().per) : null;
+  const wantC = B.pay === 'udhar' || loyalOn(), pts = c && loyalOn() ? points(c.id, S.bills, loyal().per, c.ptsOpen || 0) : null;
   const cm = wantC && !c ? live(S.customers).filter((x) => !B.cq || nameMatches(x.name, B.cq) || (x.phone || '').includes(B.cq)).slice(0, 4) : [];
   const custBox = c
     ? `<div class="card row"><span class="av ${B.pay === 'udhar' ? 'due' : 'zero'}">${esc(ini(c.name))}</span><span class="grow"><span class="name" style="display:block">${esc(c.name)}</span><span class="sub">${L('बाकी', 'Balance')}: ${fmt(bal)}${B.pay === 'udhar' ? ` → <b style="color:var(--text)">${fmt(bal + total)}</b>` : ''}${pts ? ` · ⭐ ${pts.bal} ${L('पॉइंट', 'pts')}` : ''}</span>${pts && pts.bal >= loyal().min && !B.redeem ? `<button class="btn small" data-act="redeem" data-n="${pts.bal}" style="margin-top:.3rem;border-color:var(--gold);color:var(--gold-ink)">⭐ ${pts.bal} ${L('पॉइंट से', 'pts =')} ${fmt(pts.bal * loyal().val * 100)} ${L('छूट', 'off')}</button>` : B.redeem ? `<span class="tag gold" style="margin-top:.3rem">⭐ ${B.redeem} ${L('पॉइंट की छूट लगी', 'pts redeemed')}</span>` : ''}</span><button class="btn small" data-act="bill-cust-clear">${L('बदलें', 'Change')}</button></div>`
@@ -637,6 +640,7 @@ function vOrder(id) {
   <div class="card row"><span class="av zero">${esc(ini(c ? c.name : '?'))}</span><a class="grow" href="#/c/${esc(o.cid)}" style="text-decoration:none;color:inherit"><span class="name" style="display:block">${esc(c ? c.name : '?')}</span><span class="sub">${c && c.phone ? '+91 ' + esc(c.phone) : L('नंबर नहीं', 'No number')}</span></a>
   ${c && c.phone ? `<a class="icon-btn" href="tel:+91${esc(c.phone)}" aria-label="${L('फ़ोन करें', 'Call')}">${ic('call', 20)}</a>` : ''}</div>
   <div class="card"><div class="row between"><span>${ic('order', 20, '#1C3D6E')} <b>${L('डिलीवरी', 'Delivery')}: ${esc(dayLbl(o.day))}${o.time ? ', ' + timeTxt(o.time) : ''}</b></span></div>${o.note ? `<div style="margin-top:.35rem">${esc(o.note)}</div>` : ''}${o.prep && (o.prep.note || o.prep.days) ? `<div class="sub" style="margin-top:.35rem">${ic('bell', 14)} ${o.prep.days ? o.prep.days + ' ' + L('दिन पहले याद', 'days before') : ''}${o.prep.note ? ' · ' + esc(o.prep.note) : ''}</div>` : ''}</div>
+  ${o.src === 'web' && o.web && !o.cancel ? `<div class="card row between"><span>🌐 ${L('ग्राहक को दिख रहा है', 'Customer sees')}: <b>${esc(WST()[o.wst] || L('नया', 'New'))}</b></span>${o.wst !== 'out' && o.wst !== 'delivered' ? `<button class="btn small" data-act="web-out">🛵 ${L('रास्ते में', 'On the way')}</button>` : ''}</div>` : ''}
   <div class="list">${o.items.map((l, i) => `<div class="line" style="${l.done ? 'background:#F3FAF5' : ''}"><button class="tick ${l.done ? 'on' : ''}" data-act="o-done" data-i="${i}" ${o.cancel ? 'disabled' : ''} aria-pressed="${!!l.done}" aria-label="${l.done ? L('दिया गया', 'Delivered') : L('देना बाकी', 'Pending')}">${l.done ? '✓' : ''}</button>
     <span class="grow" style="min-width:0"><span class="name" style="display:block">${esc(l.name)}</span><span class="sub">${qtyTxt(l.qty)}${l.unit ? ' ' + esc(l.unit) : ''} × ${esc(rateTxt(l.rate, l.unit, l.per || 1))}${l.date && l.date !== o.day ? ` · <b style="color:var(--gold-ink)">${esc(dayLbl(l.date))}</b>` : ''}${l.done ? ` · <span class="got">${L('दिया', 'Given')}</span>` : ''}</span></span><b class="num">${fmt(lineAmt(l))}</b></div>`).join('')}</div>
   ${open ? `<button class="btn block" data-act="o-alldone">✓ ${L('सब दे दिया', 'All delivered')}</button>` : ''}
@@ -743,6 +747,9 @@ function vNotify() {
   ${row('status', L('रोज़ का स्टेटस', 'Daily status'), L('सुबह — आज का सुविचार या त्योहार की शुभकामना, दुकान के नाम-लोगो के साथ', 'Morning — thought of the day or festival greeting with your shop name'))}
   ${row('promise', L('पैसे का वादा', 'Payment promises'), L('जिस दिन ग्राहक ने पैसा देने का वादा किया, उस सुबह', 'On the morning a customer promised to pay'))}
   ${row('bday', L('ग्राहक का जन्मदिन / सालगिरह', 'Customer birthdays'), L('उस दिन — शुभकामना पोस्टर + ऑफ़र', 'On the day — greeting poster + offer'))}
+  ${S.set.mode === 'full' ? row('milkneed', L('ऑर्डर के लिए दूध', 'Milk for orders'), L('रोज़ — कल और परसों के ऑर्डर के लिए कितना दूध', 'Daily — milk needed for the next two days')) : ''}
+  ${row('week', L('हफ़्ते की रिपोर्ट', 'Weekly report'), L('हर रविवार रात', 'Every Sunday night'))}
+  ${row('month', L('महीने की रिपोर्ट', 'Monthly report'), L('हर महीने की 1 तारीख़', 'On the 1st of every month'))}
   ${S.set.mode === 'full' ? row('fest', L('त्योहार की तैयारी', 'Festival prep'), L('बड़े त्योहार से 7, 3 और 1 दिन पहले', '7, 3 and 1 day before big festivals')) : ''}
   ${row('sup', L('सप्लायर का भुगतान', 'Supplier payments'), L('माल लिखते समय “कब तक देना है” डालें — एक दिन पहले और उसी दिन याद', 'Set “pay by” date on purchases — reminder a day before and on the day'))}
   ${row('udhar', L('पुराना उधार', 'Old credit'), L('हफ़्ते में एक बार — 30 दिन से पुराने उधार वाले ग्राहक', 'Weekly — customers with credit older than 30 days'), daySel('udhar'))}
@@ -874,7 +881,9 @@ function vReport(r) {
   <div class="grid2">${kpi(isDist() ? L('डिलीवरी / बिल', 'Deliveries / bills') : L('बिल', 'Bills'), R.bills)}${kpi(L('औसत बिल', 'Average bill'), fmt(R.avg))}${kpi(L('उधार वसूली', 'Credit collected'), fmt(R.collect), 'got')}${kpi(L('उधार दिया (बिल के अलावा)', 'Credit given (other)'), fmt(R.gave), 'due')}
   ${R.orderIn ? kpi(L('ऑर्डर का पैसा', 'Order payments'), fmt(R.orderIn), 'got') : ''}${kpi(L('दुकान के खर्च', 'Shop expenses'), fmt(R.shopExp), 'due')}${kpi(L('घर के लिए', 'For home'), fmt(R.homeExp), 'due')}${kpi(L('सप्लायर से माल', 'Purchases'), fmt(R.buy))}${kpi(L('सप्लायर को दिया', 'Paid to suppliers'), fmt(R.supPaid))}${kpi(L('नए ग्राहक', 'New customers'), R.newCust)}</div>
   ${R.items.length ? `<div class="card"><b>${L('सबसे ज़्यादा बिकने वाला सामान', 'Top items')}</b><div class="list" style="margin-top:.5rem">${R.items.map((i, k) => `<div class="line"><span class="grow">${k + 1}. ${esc(i.name)}<span class="sub" style="display:block">${qtyTxt(Math.round(i.qty * 1000) / 1000)} ${esc(i.unit || '')}</span></span><b class="num">${fmt(i.amt)}</b></div>`).join('')}</div></div>` : ''}
+  ${cur ? (() => { let s7 = 0, n7 = 0; for (let i = 1; i <= 7; i++) { const x = dayCash(addDays(todayKey(), -i), S); s7 += x.sales; n7 += x.billCount; } return `<div class="card"><div class="row between"><b>${L('पिछले 7 दिन', 'Last 7 days')}</b><b class="num">${fmt(s7)}</b></div><div class="sub">${n7} ${L('बिल', 'bills')}</div></div>`; })() : ''}
   ${gstReportCard(m)}
+  <button class="btn block" data-act="rep-pdf">📄 ${L('PDF बनाएँ / प्रिंट', 'Make PDF / print')}</button>
   <p class="sub" style="margin:0">${L('बिक्री = बिल' + (isDist() ? ' + डिलीवरी' : '') + '। उधार वसूली में ग्राहकों से मिला सारा पैसा।', 'Sales = bills' + (isDist() ? ' + deliveries' : '') + '. Collections = all payments from customers.')}</p></main>`;
 }
 const repText = (m) => { const R = monthReport(m, S); return [`*${shopName()} — ${monthName(m)}*`, '', `${L('कुल बिक्री', 'Total sales')}: ${fmt(R.sales)}`, `${L('नकद', 'Cash')} ${fmt(R.cash)} · UPI ${fmt(R.upi)} · ${L('उधार', 'Credit')} ${fmt(R.udhar)}`, `${L('बिल', 'Bills')}: ${R.bills} · ${L('औसत', 'Avg')} ${fmt(R.avg)}`, `${L('उधार वसूली', 'Collected')}: ${fmt(R.collect)}`, `${L('खर्च', 'Expenses')}: ${fmt(R.shopExp)} · ${L('घर', 'Home')} ${fmt(R.homeExp)}`, `${L('सप्लायर से माल', 'Purchases')}: ${fmt(R.buy)}`, '', ...R.items.slice(0, 5).map((i, k) => `${k + 1}. ${i.name} — ${fmt(i.amt)}`)].join('\n'); };
@@ -1121,7 +1130,7 @@ async function pushSync(plan) {
   try { const r = await cloud.srv('plan', { tok: await cloud.token(), ep: PUSH.st.ep, ...p }); if (r && r.error === 'nosub') { PUSH.st = null; await db.putLocal('push', null); } else if (!r || !r.ok) PUSH.last = ''; } catch (e) { PUSH.last = ''; logErr('push-plan', e); }
 }
 const b64u8 = (s) => { const b = atob(s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4)); return Uint8Array.from(b, (c) => c.charCodeAt(0)); };
-const srvErr = (e) => ({ login: L('दोबारा लॉगिन करें', 'Please log in again'), nokey: L('AI अभी चालू नहीं (सर्वर में चाबी नहीं)', 'AI is not set up on the server yet'), key: L('AI की चाबी गलत है', 'AI key is invalid'), limit: L('आज की सीमा पूरी — कल फिर कोशिश करें', 'Daily limit reached — try tomorrow'), quota: L('AI अभी व्यस्त है — थोड़ी देर बाद', 'AI is busy — try later'), busy: L('बहुत जल्दी-जल्दी — थोड़ा रुककर', 'Too many requests — wait a bit'), img: L('फ़ोटो ठीक नहीं — दोबारा लें', 'Photo not usable — retake') }[e] || L('सर्वर से जवाब नहीं मिला', 'No reply from server'));
+const srvErr = (e) => ({ pii: L('संदर्भ में फ़ोन नंबर था — रोका गया', 'Blocked: context had a phone number'), empty: L('सवाल लिखें', 'Type a question'), login: L('दोबारा लॉगिन करें', 'Please log in again'), nokey: L('AI अभी चालू नहीं (सर्वर में चाबी नहीं)', 'AI is not set up on the server yet'), key: L('AI की चाबी गलत है', 'AI key is invalid'), limit: L('आज की सीमा पूरी — कल फिर कोशिश करें', 'Daily limit reached — try tomorrow'), quota: L('AI अभी व्यस्त है — थोड़ी देर बाद', 'AI is busy — try later'), busy: L('बहुत जल्दी-जल्दी — थोड़ा रुककर', 'Too many requests — wait a bit'), img: L('फ़ोटो ठीक नहीं — दोबारा लें', 'Photo not usable — retake') }[e] || L('सर्वर से जवाब नहीं मिला', 'No reply from server'));
 function pushCard() {
   if (!cloud.srvOn() || !('PushManager' in window) || S.set.demo) return '';
   if (PUSH.st) return `<div class="card got"><b>🔔 ${L('ऐप बंद हो तब भी घंटी — चालू ✓', 'Alerts with app closed — on ✓')}</b><p class="sub" style="margin:.3rem 0 .6rem">${L('हर याद अपने समय पर (5 मिनट के अंदर) बजेगी, ऐप बंद हो तब भी। आपका हिसाब सर्वर पर नहीं जाता — सिर्फ़ याद का समय।', 'Each reminder rings on time (within 5 min) even when the app is closed. Only the times go to the server, never your data.')}</p><button class="btn small plain" data-act="push-off">${L('बंद करें', 'Turn off')}</button></div>`;
@@ -1288,13 +1297,13 @@ function beepOn() {
     const ac = new AC(), tick = () => {
       const t = ac.currentTime;
       [[0, 784], [0.22, 1046], [0.44, 1318]].forEach(([d, f]) => { const o = ac.createOscillator(), g = ac.createGain(); o.frequency.value = f; o.connect(g); g.connect(ac.destination); g.gain.setValueAtTime(0.0001, t + d); g.gain.exponentialRampToValueAtTime(0.6, t + d + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + d + 0.2); o.start(t + d); o.stop(t + d + 0.22); });
-      if (navigator.vibrate) navigator.vibrate([400, 200, 400]);
+      if (navigator.vibrate && (!navigator.userActivation || navigator.userActivation.hasBeenActive)) navigator.vibrate([400, 200, 400]);
     };
     if (ac.state === 'suspended') document.addEventListener('pointerdown', () => ac.resume(), { once: true });
     tick(); BEEP = { ac, t: setInterval(tick, 1800) };
   } catch (e) { BEEP = null; }
 }
-function beepOff() { if (!BEEP) return; clearInterval(BEEP.t); try { BEEP.ac.close(); } catch (e) { /* कुछ नहीं */ } BEEP = null; if (navigator.vibrate) navigator.vibrate(0); }
+function beepOff() { if (!BEEP) return; clearInterval(BEEP.t); try { BEEP.ac.close(); } catch (e) { /* कुछ नहीं */ } BEEP = null; if (navigator.vibrate && (!navigator.userActivation || navigator.userActivation.hasBeenActive)) navigator.vibrate(0); }
 let $oa = null;
 function ordAlertSync() {
   if (!$oa) { $oa = document.createElement('div'); $oa.id = 'oa'; document.body.appendChild($oa); }
@@ -1309,7 +1318,7 @@ function ordAlertSync() {
   <div class="oa-amt">${fmt(o.total)}</div>
   ${locked() ? `<button class="btn block oa-ok" data-act="oa-unlock">${L('PIN डालकर देखें', 'Unlock to view')}</button>` : `
   <div class="oa-who"><b>${esc(o.name)}</b> · ${o.mode === 'home' ? '🛵 ' + L('घर पर देना है', 'Deliver') : '🏪 ' + L('दुकान से लेंगे', 'Pickup')}${o.when ? ' · ' + esc(o.when) : ''}</div>
-  ${o.addr ? `<div class="oa-note">📍 ${esc(o.addr)}</div>` : ''}
+  ${o.addr ? `<div class="oa-note">📍 ${esc(o.addr)}${o.loc ? ` · <a href="https://maps.google.com/?q=${esc(o.loc)}" target="_blank" rel="noopener" style="color:#FFE08A">${L('नक्शे पर देखें', 'Open map')}</a>` : ''}</div>` : ''}
   <div class="oa-lines">${o.lines.map((l) => `<div><span>${esc(l.n)} × ${qtyTxt(l.q)}${l.u && l.u !== 'पीस' ? ' ' + esc(l.u) : ''}</span><b>${fmt(l.a)}</b></div>`).join('')}</div>
   ${o.note ? `<div class="oa-note">📝 ${esc(o.note)}</div>` : ''}
   <button class="btn block oa-ok" data-act="oin-ok" data-id="${esc(o.id)}">✓ ${L('मंज़ूर करें', 'Accept')}</button>
@@ -1321,8 +1330,8 @@ async function acceptOrder(id) {
   const now = new Date().toISOString(), T = todayKey();
   let c = live(S.customers).find((x) => x.phone && x.phone === o.phone);
   if (!c) { c = { id: db.newId(), name: String(o.name).slice(0, 40), phone: o.phone, ...(isDist() ? { route: '', cycle: 'day' } : {}), createdAt: now, src: 'web' }; await putCust(c); }
-  let day = /परसों/.test(o.when || '') ? addDays(T, 2) : /कल/.test(o.when || '') ? addDays(T, 1) : T;
-  const time = /सुबह/.test(o.when || '') ? '09:00' : /शाम/.test(o.when || '') ? '18:00' : '';
+  let day = /^\d{4}-\d{2}-\d{2}$/.test(o.dd || '') && o.dd >= T ? o.dd : /परसों/.test(o.when || '') ? addDays(T, 2) : /कल/.test(o.when || '') ? addDays(T, 1) : T;
+  const time = /^\d{2}:\d{2}$/.test(o.tm || '') ? o.tm : /सुबह/.test(o.when || '') ? '09:00' : /शाम/.test(o.when || '') ? '18:00' : '';
   const byName = new Map(liveItems().map((i) => [i.name, i]));
   if (isDist()) {
     let rid = rowId(day, c.id), old = S.drows.find((r) => r.id === rid);
@@ -1333,7 +1342,8 @@ async function acceptOrder(id) {
     await putRec('drows', row);
   } else {
     const items = o.lines.map((l) => { const it = byName.get(l.n); return { iid: it ? it.id : null, name: l.n, unit: l.u || '', rate: l.r, per: l.p || 1, qty: Number(l.q) }; });
-    await putRec('orders', { id: db.newId(), no: nextOrderNo(), cid: c.id, at: now, day, time, note: [o.mode === 'home' ? L('घर पर: ', 'Deliver: ') + o.addr : L('दुकान से ले जाएँगे', 'Pickup'), o.note, L('ऑनलाइन', 'online')].filter(Boolean).join(' · ').slice(0, 200), items, pays: [], src: 'web', web: o.id });
+    const ord = { id: db.newId(), no: nextOrderNo(), cid: c.id, at: now, day, time, note: [o.mode === 'home' ? L('घर पर: ', 'Deliver: ') + o.addr : L('दुकान से ले जाएँगे', 'Pickup'), o.loc ? '📍 https://maps.google.com/?q=' + o.loc : '', o.note, L('ऑनलाइन', 'online')].filter(Boolean).join(' · ').slice(0, 260), items, pays: [], src: 'web', web: o.id };
+    await putRec('orders', ord); webSt(ord, 'accepted');
   }
   ONL.list = ONL.list.filter((x) => x.id !== id); await db.putLocal('oin', ONL.list);
   if (S.set.wa) waOpen(o.phone, L(`नमस्ते ${o.name} जी, आपका ऑर्डर मंज़ूर हो गया ✓\nकुल: ${fmt(o.total)}\n${o.mode === 'home' ? (isDist() ? 'माल पहुँचा देंगे' : 'घर पर पहुँचा देंगे') : 'दुकान पर तैयार मिलेगा'}${o.when ? ' — ' + o.when : ''}\nधन्यवाद 🙏\n— ${shopName()}${S.set.shop.phone ? ' (' + S.set.shop.phone + ')' : ''}`, `Hi ${o.name}, your order is confirmed ✓\nTotal: ${fmt(o.total)}\n— ${shopName()}`));
@@ -1343,6 +1353,7 @@ async function acceptOrder(id) {
 async function rejectOrder(id) {
   const o = ONL.list.find((x) => x.id === id); if (!o) return;
   ONL.list = ONL.list.filter((x) => x.id !== id); await db.putLocal('oin', ONL.list);
+  webSt({ id: '', web: o.id }, 'rejected');
   if (S.set.wa) waOpen(o.phone, L(`नमस्ते ${o.name} जी, माफ़ कीजिए — अभी यह ऑर्डर नहीं ले पाएँगे। कृपया कॉल करें: ${S.set.shop.phone || ''}\n— ${shopName()}`, `Sorry ${o.name}, we can't take this order now. — ${shopName()}`));
   toast(L('ऑर्डर मना किया', 'Order rejected')); render();
 }
@@ -1425,6 +1436,7 @@ function proCards() {
   for (const { c, k } of eventsOn(S.customers, T)) out.push(`<div class="card row" style="gap:.6rem;border-color:#E9A6C0"><span style="font-size:1.6rem">${k === 'bday' ? '🎂' : '💐'}</span><span class="grow"><b style="display:block">${L(`आज ${c.name} जी का ${k === 'bday' ? 'जन्मदिन' : 'सालगिरह'}`, `${c.name}'s ${k === 'bday' ? 'birthday' : 'anniversary'} today`)}</b><span class="sub">${L('शुभकामना पोस्टर + छोटा ऑफ़र', 'Greeting poster + small offer')} 💎</span></span><button class="btn small primary" data-act="bday-poster" data-id="${esc(c.id)}" data-k="${k}">${L('भेजें', 'Send')}</button></div>`);
   const ps = promiseList(T).filter((x) => x.p.state === 'today' || (x.p.state === 'broken' && x.p.day >= addDays(T, -7)));
   if (ps.length) { const td = ps.filter((x) => x.p.state === 'today').length, br = ps.length - td; out.push(`<a class="card row" href="#/promises" style="gap:.6rem;text-decoration:none;color:inherit;border-color:var(--gold)"><span style="font-size:1.6rem">🤝</span><span class="grow"><b style="display:block">${td ? L(`आज ${td} ग्राहकों का पैसा देने का वादा`, `${td} payment promise(s) today`) : ''}${td && br ? ' · ' : ''}${br ? `<span class="due">${L(`${br} वादे टूटे`, `${br} broken`)}</span>` : ''}</b><span class="sub">${L('एक टैप में याद दिलाएँ', 'Remind in one tap')} 💎</span></span></a>`); }
+  if (S.set.mode === 'full' && hasMilkItems()) { const a = milkNeed(S.orders, S.items, addDays(T, 1), itemDay).l, b = milkNeed(S.orders, S.items, addDays(T, 2), itemDay).l; if (a + b > 0) out.push(`<a class="card row" href="#/milkneed" style="gap:.6rem;text-decoration:none;color:inherit"><span style="font-size:1.6rem">🥛</span><span class="grow"><b style="display:block">${L('ऑर्डर के लिए दूध', 'Milk for orders')}</b><span class="sub">${L('कल', 'Tomorrow')} ${qtyTxt(a)} L · ${L('परसों', 'Day after')} ${qtyTxt(b)} L</span></span></a>`); }
   if (S.set.mode === 'full') { const f = festSoon(T, 10)[0]; if (f) { const n = Math.round((Date.parse(f.d) - Date.parse(T)) / 86400e3); out.push(`<a class="card row" href="#/fest" style="gap:.6rem;text-decoration:none;color:inherit;border-color:#F2B05E"><span style="font-size:1.6rem">🎆</span><span class="grow"><b style="display:block">${esc(f.hi)} ${n === 0 ? L('आज', 'today') : n === 1 ? L('कल', 'tomorrow') : L(`${n} दिन में`, `in ${n} days`)}</b><span class="sub">${L('क्या-कितना बनाना/मँगाना है — तैयारी सूची', 'What and how much to make/stock — prep list')} 💎</span></span></a>`); } }
   return out.join('');
 }
@@ -1470,7 +1482,14 @@ function askAnswer(text) {
   if (it.k === 'profit') { const m = T.slice(0, 7), p = profitOf(S.bills, S.items, (b) => dayKey(b.at).startsWith(m)); return p.covered ? L(`इस महीने का मुनाफ़ा लगभग ${fmt(p.profit)}`, `Profit this month about ${fmt(p.profit)}`) : L('मुनाफ़े के लिए सामान में ख़रीद दाम डालें', 'Add buy prices to items to see profit'); }
   return L('समझ नहीं आया — ऐसे पूछें: “आज कितना बिका?”, “रमेश का कितना बाकी?”', 'Try: “sales today?”, “Ramesh udhar?”');
 }
-function askRun(q) { ASK.q = q; ASK.a = askAnswer(q); speak(ASK.a); renderSheet(); }
+function askRun(q) {
+  q = String(q || '').trim(); if (!q) return;
+  ASK.q = q; ASK.ai = false;
+  const mem = q.match(/^(याद रख(?:ो|ना|िए|ें)?|yaad rakho|remember)[\s:,-]+(.{3,200})$/i);
+  if (mem) { S.set.aiMem = [...(S.set.aiMem || []), mem[2].trim()].slice(-60); saveSet(); ASK.a = L('✓ याद रख लिया: ', '✓ Remembered: ') + mem[2].trim(); speak(L('याद रख लिया', 'Remembered')); renderSheet(); return; }
+  if (askIntent(q).k === '?') { askAI(q); return; }
+  ASK.a = askAnswer(q); speak(ASK.a); renderSheet();
+}
 function askMic() {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SR) { toast(L('इस फ़ोन में बोलकर पूछना नहीं चलता — लिखकर पूछें', 'Voice not available here — type instead')); return; }
@@ -1481,6 +1500,84 @@ function askMic() {
   AREC.onerror = (ev) => { if (ev.error === 'not-allowed') toast(L('माइक की इजाज़त दीजिए', 'Please allow the microphone')); };
   AREC.onend = () => { AREC = null; ASK.on = false; if (S.sheet && S.sheet.type === 'ask') renderSheet(); };
   try { AREC.start(); } catch (e) { AREC = null; ASK.on = false; renderSheet(); }
+}
+
+// ---------- 📥 पुराने MB Sweets ऐप से हिसाब ----------
+const MBI = { R: null, file: '', busy: false, done: null };
+const isMB = () => /भगवती|bhagwati|mb ?sweets/i.test(shopName() + ' ' + (S.set.shop.name || '')) || !!S.set.mbImported;
+async function mbCatalogMilk() { try { const r = await fetch(new URL('../mb-sweets/catalog.js', location.href.split('#')[0]), { cache: 'no-store' }); return r.ok ? parseCatalogMilk(await r.text()) : null; } catch (e) { return null; } }
+function mbOnlyTotals() {
+  const mb = (a) => a.filter((x) => String(x.id).startsWith('mb-') && !x.del), s = summary(mb(S.customers), mb(S.entries));
+  let supDue = 0, supAdv = 0;
+  for (const x of mb(S.suppliers)) { const b = supBal(stxOf(x.id)).bal; if (b > 0) supDue += b; else supAdv -= b; }
+  return { udhar: s.lena, advance: s.advance, orderDue: mb(S.orders).filter((o) => !o.cancel).reduce((t, o) => t + Math.max(0, oDue(o)), 0), supDue, supAdv, points: mb(S.customers).reduce((t, c) => t + (c.ptsOpen || 0), 0) };
+}
+function vMbImport() {
+  const head = `<main class="screen no-tabs" style="gap:.7rem"><div class="row">${S.set.onboarded ? `<a class="icon-btn plain" data-act="back" href="#/more" aria-label="${L('वापस', 'Back')}">${ic('back', 24)}</a>` : ''}<h1 class="h1">📥 ${L('पुराने MB Sweets ऐप से हिसाब', 'Import from the old MB Sweets app')}</h1></div>`;
+  if (MBI.done) {
+    const A = MBI.R.mb, B = MBI.done, row = (t, a, b, money = true) => `<div class="line" style="padding:.5rem .7rem"><span class="grow">${t}</span><span class="num" style="width:5.5rem;text-align:right">${money ? fmt(a) : a}</span><span class="num" style="width:5.5rem;text-align:right">${money ? fmt(b) : b}</span><b style="width:1.6rem;text-align:center" class="${a === b ? 'got' : 'due'}">${a === b ? '✓' : '✗'}</b></div>`;
+    const ok = ['udhar', 'advance', 'orderDue', 'supDue', 'supAdv', 'points'].every((k) => A[k] === B[k]);
+    return head + `<div class="card ${ok ? 'got' : 'gold'}"><b>${ok ? L('✓ सब हिसाब आ गया — दोनों ऐप के कुल बराबर', '✓ Everything imported — totals match') : L('कुछ कुल अलग हैं — MB ऐप में देखकर मिलाइए', 'Some totals differ — please check')}</b></div>
+    <div class="list"><div class="line" style="padding:.4rem .7rem;font-weight:700"><span class="grow">${L('हिसाब', 'Item')}</span><span style="width:5.5rem;text-align:right">MB</span><span style="width:5.5rem;text-align:right">${L('डायरी', 'Diary')}</span><span style="width:1.6rem"></span></div>
+    ${row(L('ग्राहकों पर उधारी', 'Customer credit'), A.udhar, B.udhar)}${row(L('ग्राहकों का एडवांस', 'Customer advance'), A.advance, B.advance)}${row(L('ऑर्डर/बिल का बाकी', 'Order dues'), A.orderDue, B.orderDue)}${row(L('सप्लायर को देना', 'Owed to suppliers'), A.supDue, B.supDue)}${row(L('सप्लायर को एडवांस', 'Supplier advance'), A.supAdv, B.supAdv)}${row(L('ग्राहक पॉइंट', 'Points'), A.points, B.points, false)}</div>
+    <div class="card"><b>${L('अब ये 3 काम', 'Now 3 things')}</b><ol style="margin:.4rem 0 0;padding-left:1.2rem;line-height:1.8"><li><a href="#/galla">${L('गल्ला: सुबह का पैसा और ऊपर वाला गल्ला भरें', 'Cash: enter morning cash and kept-aside cash')}</a></li><li><a href="#/online">${L('ऑनलाइन दुकान शुरू करें और ग्राहकों को नया लिंक भेजें', 'Start the online shop and send customers the new link')}</a></li><li><a href="#/items">${L('सामान की सूची देख लें (दाम, दूध)', 'Check the item list (prices, milk)')}</a></li></ol></div>
+    <p class="sub" style="margin:0">${L('MB ऐप को छुआ नहीं गया — पुराना रोज़ का हिसाब देखने के लिए वह वैसे ही है। यह फ़ाइल दोबारा डालें तो कुछ दोहराया नहीं जाता, बस ताज़ा हो जाता है।', 'The MB app was not touched. Importing again updates without duplicates.')}</p></main>`;
+  }
+  if (MBI.R) {
+    const R = MBI.R, n = (k) => R[k].length;
+    return head + `<div class="card"><b>${esc(MBI.file)}</b><div class="list" style="margin-top:.5rem">${[[L('सामान', 'Items'), n('items')], [L('ग्राहक', 'Customers'), n('customers')], [L('उधारी की एंट्री', 'Credit entries'), n('entries')], [L('ऑर्डर / बिल', 'Orders / bills'), n('orders')], [L('सप्लायर', 'Suppliers'), n('suppliers')], [L('पॉइंट वाले ग्राहक', 'Points members'), R.customers.filter((c) => c.ptsOpen).length]].map(([t, v]) => `<div class="line" style="padding:.4rem .7rem"><span class="grow">${t}</span><b class="num">${v}</b></div>`).join('')}</div></div>
+    <div class="card sand"><b>MB ${L('के कुल', 'totals')}</b><div class="sub" style="line-height:1.8;margin-top:.3rem">${L('उधारी', 'Credit')} ${fmt(R.mb.udhar)} · ${L('ऑर्डर बाकी', 'Order dues')} ${fmt(R.mb.orderDue)} · ${L('सप्लायर को देना', 'Suppliers')} ${fmt(R.mb.supDue)}</div></div>
+    <p class="sub" style="margin:0">${L('रोज़ का पुराना हिसाब (गल्ला/बिक्री के दिन) MB ऐप में ही देखने को रहेगा — यहाँ आज से नया शुरू होगा। ग्राहकों के नंबर इसी फ़ोन में रहते हैं, कहीं भेजे नहीं जाते।', 'Old day-by-day cash history stays in the MB app; the Diary starts fresh from today.')}</p>
+    <button class="btn primary block" data-act="mbi-go" ${MBI.busy ? 'disabled' : ''}>${MBI.busy ? L('डाल रहे हैं…', 'Importing…') : '✓ ' + L('डायरी में डालें', 'Import into the Diary')}</button><button class="btn block plain" data-act="mbi-reset">${L('दूसरी फ़ाइल चुनें', 'Choose another file')}</button></main>`;
+  }
+  return head + `<div class="card"><b>${L('MB ऐप की बैकअप फ़ाइल चुनें', 'Choose the MB app backup file')}</b><ol style="margin:.4rem 0 .6rem;padding-left:1.2rem;line-height:1.7;font-size:.95rem"><li>${L('MB ऐप → बैकअप टैब → बैकअप फ़ाइल बनाएँ (या Google Drive के “MB Sweets — ऐप का बैकअप” फ़ोल्डर की सबसे नई फ़ाइल)', 'MB app → Backup tab → make a backup file (or the newest file in the Drive backup folder)')}</li><li>${L('यहाँ वह .json फ़ाइल चुनें — पहले मिलान दिखेगा, फिर डालना', 'Pick that .json file here — you will see a preview first')}</li></ol>
+  <button class="btn primary block" data-act="mbi-pick">📂 ${L('फ़ाइल चुनें', 'Choose file')}</button></div>
+  <p class="sub" style="margin:0">${L('MB ऐप में कुछ नहीं बदलता। सामान-रेट, ग्राहक-उधारी, ऑर्डर, सप्लायर का बाकी और पॉइंट आएँगे।', 'Nothing changes in the MB app. Items, customers, credit, orders, supplier balances and points come over.')}</p></main>`;
+}
+
+// ---------- ऑनलाइन ऑर्डर की हालत (ग्राहक को दिखती है) ----------
+async function webSt(o, st) {
+  if (!o || !o.web || !CL.st || !cloud.srvOn() || o.wst === st) return;
+  try { const r = await cloud.srv('st', { tok: await cloud.token(), id: o.web, st }); if (r && r.ok) { const cur = S.orders.find((x) => x.id === o.id); if (cur) { await putRec('orders', { ...cur, wst: st }); if (route().name === 'o') render(); } } } catch (e) { logErr('webst', e); }
+}
+const WST = () => ({ accepted: L('मंज़ूर ✓', 'Accepted ✓'), out: L('रास्ते में 🛵', 'On the way 🛵'), delivered: L('पहुँचा ✓', 'Delivered ✓'), rejected: L('मना', 'Rejected') });
+
+// ---------- 🥛 ऑर्डर के लिए दूध ----------
+const hasMilkItems = () => liveItems().some((i) => Number(i.milk) > 0);
+function vMilkNeed() {
+  const T = todayKey(), days = [0, 1, 2].map((n) => addDays(T, n));
+  return `<main class="screen no-tabs" style="gap:.7rem"><div class="row"><a class="icon-btn plain" data-act="back" href="#/orders" aria-label="${L('वापस', 'Back')}">${ic('back', 24)}</a><h1 class="h1">🥛 ${L('ऑर्डर के लिए दूध', 'Milk for orders')}</h1></div>
+  ${days.map((d) => { const x = milkNeed(S.orders, S.items, d, itemDay); return `<div class="card"><div class="row between"><b>${esc(dayAbs(d))}</b><b class="big" style="font-size:1.4rem">${qtyTxt(x.l)} L</b></div>
+    ${x.lines.length ? `<div class="list" style="margin-top:.4rem">${x.lines.map((l) => `<div class="line" style="padding:.35rem .6rem"><span class="grow">${esc(l.name)} · ${qtyTxt(l.qty)} ${esc(l.unit)}</span><span class="num">${qtyTxt(l.L)} L</span></div>`).join('')}</div>` : `<p class="sub" style="margin:.3rem 0 0">${L('इस दिन दूध वाला कोई ऑर्डर नहीं', 'No milk orders this day')}</p>`}
+    ${x.unk.length ? `<p class="sub due" style="margin:.4rem 0 0">${L('इनमें दूध की मात्रा नहीं लिखी', 'Milk not set for')}: ${x.unk.map((u) => esc(u.name) + ' ' + qtyTxt(u.qty)).join(', ')} — <a href="#/items">${L('सामान में लिखें', 'set in items')}</a></p>` : ''}</div>`; }).join('')}
+  <p class="sub" style="margin:0">${L('हर मिठाई में कितना दूध (लीटर प्रति kg/पीस) “सामान की सूची” में लिखें। रोज़ दोपहर 2 बजे कल और परसों के दूध की याद आती है।', 'Set milk per kg/piece in the item list. A reminder comes daily at 2 pm.')}</p></main>`;
+}
+
+// ---------- 🤖 सहायक AI ----------
+ASK.hist = [];
+function aiCtx() {
+  const T = todayKey(), s = summary(S.customers, S.entries), g = dayCash(T, S), m = T.slice(0, 7), R = monthReport(m, S), rs = (p) => Math.round(p / 100);
+  const last = []; for (let i = 0; i < 14; i++) { const d = addDays(T, -i), x = dayCash(d, S); if (x.sales || i < 2) last.push([d, rs(x.sales), x.billCount]); }
+  return JSON.stringify({
+    shop: shopName(), today: T, time: new Date().toTimeString().slice(0, 5), mode: S.set.mode,
+    todaySales: { total: rs(g.sales), cash: rs(g.cashSales), upi: rs(g.upiSales), udhar: rs(g.udharSales), bills: g.billCount }, gallaExpected: g.noBase ? null : rs(g.expected),
+    month: { m, sales: rs(R.sales) }, last14days: last, topItems: topItems(S.bills, S.items, 10).map((i) => i.name),
+    udharTotal: rs(s.lena), customersDue: s.rows.filter((r) => r.bal > 0).sort((a, b) => b.bal - a.bal).slice(0, 40).map((r) => ({ name: r.name, due: rs(r.bal), days: r.dueDays })),
+    openOrders: liveOrders().filter((o) => !o.cancel && oState(o) !== 'done').slice(0, 30).map((o) => ({ no: o.no, customer: (cust(o.cid) || {}).name || '', day: o.day, items: o.items.filter((l) => !l.done).map((l) => `${l.name} ${qtyTxt(l.qty)} ${l.unit || ''}`).join(', '), due: rs(oDue(o)) })),
+    suppliersDue: S.suppliers.filter((x) => !x.del).map((x) => ({ name: x.name, due: rs(supBal(stxOf(x.id)).bal) })).filter((x) => x.due),
+    stock: S.set.mode === 'full' ? liveItems().map((i) => ({ item: i.name, left: stk(i) })).filter((x) => x.left !== null).slice(0, 60) : [],
+    milkForOrders: hasMilkItems() ? [1, 2].map((n) => ({ day: addDays(T, n), liters: milkNeed(S.orders, S.items, addDays(T, n), itemDay).l })) : [],
+    mem: S.set.aiMem || []
+  }).replace(/\b[6-9]\d{9}\b/g, '');
+}
+async function askAI(q) {
+  if (!CL.st || !cloud.srvOn()) { ASK.a = L('AI के लिए पहले Google लॉगिन करें (और → क्लाउड बैकअप)', 'Log in with Google first (More → Cloud backup)'); renderSheet(); return; }
+  ASK.busy = true; ASK.q = q; ASK.a = L('🤖 सोच रहा हूँ…', '🤖 Thinking…'); renderSheet();
+  try {
+    const r = await cloud.srv('ai', { tok: await cloud.token(), q, ctx: aiCtx(), hist: ASK.hist.slice(-6) });
+    if (r && r.ok) { ASK.a = r.a; ASK.hist.push({ r: 'u', t: q }, { r: 'a', t: r.a }); speak(r.a.slice(0, 400)); } else ASK.a = srvErr(r && r.error);
+  } catch (e) { logErr('ai', e); ASK.a = L('इंटरनेट नहीं मिला — फिर कोशिश करें', 'No internet — try again'); }
+  ASK.busy = false; ASK.ai = true; renderSheet();
 }
 
 function vMore() {
@@ -1495,7 +1592,7 @@ function vMore() {
   ${cloudCard()}
   ${isDist() ? `<div class="list"><a class="item" href="#/cos"><span class="grow" style="font-weight:600">${L('कंपनी और सामान', 'Companies & items')}</span><span class="sub">${cosList().length}</span></a><a class="item" href="#/collect"><span class="grow" style="font-weight:600">${L('आज की वसूली', "Today's collection")}</span></a><a class="item" href="#/galla"><span class="grow" style="font-weight:600">${L('गल्ला / नकद', 'Cash')}</span></a></div>` : ''}
   <div class="list"><button class="item" data-act="cat-open"><span class="grow" style="font-weight:600">${L('दुकान की कैटेगरी', 'Shop category')}</span><span class="sub">${esc(S.set.cat ? L(catOf(S.set.cat).hi, catOf(S.set.cat).en) : L('चुनें', 'Choose'))}</span></button><a class="item" href="#/notify"><span class="grow" style="font-weight:600">${L('सूचनाएँ और याद (समय चुनें)', 'Notifications & reminders')}</span><span class="sub">${notifOK() ? L('चालू', 'On') : L('बंद', 'Off')}</span></a><a class="item" href="#/sup"><span class="grow" style="font-weight:600">${L('सप्लायर का हिसाब', 'Suppliers')}</span><span class="sub">${liveSup().length || ''}</span></a></div>
-  <div class="list"><a class="item" href="#/online"><span class="grow" style="font-weight:600">🛒 ${isDist() ? L('दुकानों से ऑनलाइन ऑर्डर', 'Online orders from shops') : L('ऑनलाइन दुकान', 'Online shop')}</span>${onl().code ? `<span class="tag ${onl().open !== false ? 'got' : ''}">${onl().open !== false ? L('चालू', 'On') : L('बंद', 'Off')}</span>` : `<span class="tag gold">${L('नया', 'New')}</span>`}</a>${s.mode === 'full' ? `<a class="item" href="#/milk"><span class="grow" style="font-weight:600">🥛 ${L('दूध रजिस्टर', 'Milk register')}</span></a><button class="item" data-act="gst-open"><span class="grow" style="font-weight:600">🧾 ${L('GST बिल', 'GST billing')}</span><span class="sub">${gstOn() ? L('चालू', 'On') : L('बंद', 'Off')}</span></button>` : ''}${s.mode === 'full' ? `<a class="item" href="#/fest"><span class="grow" style="font-weight:600">🎆 ${L('त्योहार की तैयारी', 'Festival prep')}</span><span class="tag gold">💎</span></a>` : ''}<a class="item" href="#/promises"><span class="grow" style="font-weight:600">🤝 ${L('पैसे के वादे', 'Payment promises')}</span><span class="tag gold">💎</span></a><button class="item" data-act="excel-open"><span class="grow" style="font-weight:600">📊 ${L('Excel फ़ाइल (CA के लिए)', 'Excel files (for CA)')}</span></button><button class="item" data-act="pin-open"><span class="grow" style="font-weight:600">🔒 ${L('PIN ताला', 'PIN lock')}</span><span class="sub">${S.set.pin ? L('चालू', 'On') : L('बंद', 'Off')}</span></button><button class="item" data-act="app-share"><span class="grow" style="font-weight:600">📲 ${L('ऐप दूसरे दुकानदारों को भेजें', 'Share the app with other shops')}</span></button><a class="item" href="#/report"><span class="grow" style="font-weight:600">${ic('doc', 18)} ${L('महीने की रिपोर्ट', 'Monthly report')}</span></a><a class="item" href="#/poster"><span class="grow" style="font-weight:600">${ic('spark', 18)} ${L('WhatsApp स्टेटस पोस्टर / रेट लिस्ट', 'Status poster / rate list')}</span></a>${s.mode === 'full' ? `<a class="item" href="#/stock"><span class="grow" style="font-weight:600">📦 ${L('स्टॉक', 'Stock')}</span>${(() => { const n = liveItems().filter((i) => isLow(i, stk(i))).length; return n ? `<span class="tag due">${n} ${L('कम', 'low')}</span>` : ''; })()}</a><button class="item" data-act="paper"><span class="grow" style="font-weight:600">🖨 ${L('प्रिंटर का पेपर', 'Printer paper')}</span><span class="sub">${S.set.paper === '80' ? '80mm' : '58mm'}</span></button>` : ''}${s.mode === 'full' ? `<button class="item" data-act="loyal-open"><span class="grow" style="font-weight:600">⭐ ${L('ग्राहक पॉइंट (लॉयल्टी)', 'Customer points')}</span><span class="sub">${S.set.loyal && S.set.loyal.on ? L('चालू', 'On') : L('बंद', 'Off')}</span></button>` : ''}<a class="item" href="#/plan"><span class="grow" style="font-weight:600">💎 ${L('प्लान — Pro', 'Plans — Pro')}</span><span class="tag gold">${L('अभी मुफ़्त', 'Free now')}</span></a></div>
+  <div class="list"><a class="item" href="#/online"><span class="grow" style="font-weight:600">🛒 ${isDist() ? L('दुकानों से ऑनलाइन ऑर्डर', 'Online orders from shops') : L('ऑनलाइन दुकान', 'Online shop')}</span>${onl().code ? `<span class="tag ${onl().open !== false ? 'got' : ''}">${onl().open !== false ? L('चालू', 'On') : L('बंद', 'Off')}</span>` : `<span class="tag gold">${L('नया', 'New')}</span>`}</a>${s.mode === 'full' ? `<a class="item" href="#/milk"><span class="grow" style="font-weight:600">🥛 ${L('दूध रजिस्टर', 'Milk register')}</span></a><button class="item" data-act="gst-open"><span class="grow" style="font-weight:600">🧾 ${L('GST बिल', 'GST billing')}</span><span class="sub">${gstOn() ? L('चालू', 'On') : L('बंद', 'Off')}</span></button>` : ''}${s.mode === 'full' ? `<a class="item" href="#/fest"><span class="grow" style="font-weight:600">🎆 ${L('त्योहार की तैयारी', 'Festival prep')}</span><span class="tag gold">💎</span></a>` : ''}<a class="item" href="#/promises"><span class="grow" style="font-weight:600">🤝 ${L('पैसे के वादे', 'Payment promises')}</span><span class="tag gold">💎</span></a>${isMB() ? `<a class="item" href="#/mbimport"><span class="grow" style="font-weight:600">📥 ${L('पुराने MB Sweets ऐप से हिसाब लाएँ', 'Import from the old MB Sweets app')}</span>${S.set.mbImported ? `<span class="tag got">✓</span>` : ''}</a>` : ''}${s.mode === 'full' ? `<a class="item" href="#/milkneed"><span class="grow" style="font-weight:600">🥛 ${L('ऑर्डर के लिए दूध', 'Milk for orders')}</span></a>` : ''}<button class="item" data-act="excel-open"><span class="grow" style="font-weight:600">📊 ${L('Excel फ़ाइल (CA के लिए)', 'Excel files (for CA)')}</span></button><button class="item" data-act="pin-open"><span class="grow" style="font-weight:600">🔒 ${L('PIN ताला', 'PIN lock')}</span><span class="sub">${S.set.pin ? L('चालू', 'On') : L('बंद', 'Off')}</span></button><button class="item" data-act="app-share"><span class="grow" style="font-weight:600">📲 ${L('ऐप दूसरे दुकानदारों को भेजें', 'Share the app with other shops')}</span></button><a class="item" href="#/report"><span class="grow" style="font-weight:600">${ic('doc', 18)} ${L('महीने की रिपोर्ट', 'Monthly report')}</span></a><a class="item" href="#/poster"><span class="grow" style="font-weight:600">${ic('spark', 18)} ${L('WhatsApp स्टेटस पोस्टर / रेट लिस्ट', 'Status poster / rate list')}</span></a>${s.mode === 'full' ? `<a class="item" href="#/stock"><span class="grow" style="font-weight:600">📦 ${L('स्टॉक', 'Stock')}</span>${(() => { const n = liveItems().filter((i) => isLow(i, stk(i))).length; return n ? `<span class="tag due">${n} ${L('कम', 'low')}</span>` : ''; })()}</a><button class="item" data-act="paper"><span class="grow" style="font-weight:600">🖨 ${L('प्रिंटर का पेपर', 'Printer paper')}</span><span class="sub">${S.set.paper === '80' ? '80mm' : '58mm'}</span></button>` : ''}${s.mode === 'full' ? `<button class="item" data-act="loyal-open"><span class="grow" style="font-weight:600">⭐ ${L('ग्राहक पॉइंट (लॉयल्टी)', 'Customer points')}</span><span class="sub">${S.set.loyal && S.set.loyal.on ? L('चालू', 'On') : L('बंद', 'Off')}</span></button>` : ''}<a class="item" href="#/plan"><span class="grow" style="font-weight:600">💎 ${L('प्लान — Pro', 'Plans — Pro')}</span><span class="tag gold">${L('अभी मुफ़्त', 'Free now')}</span></a></div>
   <div class="list"><a class="item" href="#/brand"><span class="grow" style="font-weight:600">${L('दुकान की पहचान: लोगो, सिग्नेचर, बिल डिज़ाइन', 'Shop identity: logo, signature, bill design')}</span>${S.brand.logo ? `<img src="${S.brand.logo}" alt="" style="width:1.8rem;height:1.8rem;object-fit:contain">` : ''}</a>${s.mode === 'full' ? `<a class="item" href="#/items"><span class="grow" style="font-weight:600">${L('सामान की सूची', 'Item list')}</span><span class="sub">${liveItems().length}</span></a>` : ''}</div>
   <div class="list">${rowBtn('backup', L('बैकअप फ़ाइल बनाएँ', 'Make backup file'))}${rowBtn('restore', L('बैकअप फ़ाइल से वापस लाएँ', 'Restore from backup file'))}${rowBtn('go-trash', L('हटाई गई एंट्री', 'Deleted items'), del || '')}</div>
   <div class="list">${rowBtn('lang', L('भाषा', 'Language'), s.lang === 'en' ? 'English' : 'हिंदी')}${rowBtn('large', L('बड़े अक्षर', 'Large text'), s.large ? L('चालू', 'On') : L('बंद', 'Off'))}${s.demo ? rowBtn('demo-end', L('डेमो हटाकर असली हिसाब शुरू करें', 'Clear demo and start real')) : ''}</div>
@@ -1601,6 +1698,7 @@ function renderSheet() {
     <div><label class="lbl" for="ir" data-ratelbl>${rateLbl(it.unit)}</label><div class="field"><span class="muted">₹</span><input id="ir" name="rate" inputmode="decimal" maxlength="9" value="${it.rate ? esc(String(it.rate / 100)) : ''}" ${sh.id || !sh.name ? '' : 'data-autofocus'}></div></div>
     ${S.set.mode === 'full' ? `<div class="grid2"><div><label class="lbl" for="icost">${L('ख़रीद दाम (मुनाफ़े के लिए)', 'Buy price (for profit)')}</label><div class="field"><span class="muted">₹</span><input id="icost" name="cost" inputmode="decimal" maxlength="9" value="${it.cost ? esc(String(it.cost / 100)) : ''}" placeholder="${L('ज़रूरी नहीं', 'Optional')}"></div></div>
     <div><label class="lbl" for="ilow">${L('कम स्टॉक की सीमा', 'Low-stock limit')}</label><div class="field"><input id="ilow" name="low" inputmode="decimal" maxlength="6" value="${it.low || ''}" placeholder="${L('जैसे 5', 'e.g. 5')}"></div></div></div>
+    ${['sweets', 'dairy', 'bakery'].includes(S.set.cat) || it.milk !== undefined ? `<div><label class="lbl" for="imilk">🥛 ${L('1 यूनिट में कितना दूध (लीटर) — ऑर्डर के दूध वाले हिसाब के लिए', 'Milk per unit (litres) — for order milk planning')}</label><div class="field"><input id="imilk" name="milk" inputmode="decimal" maxlength="5" value="${it.milk ?? ''}" placeholder="${L('जैसे रसगुल्ला 1 kg = 2', 'e.g. 2')}"></div></div>` : ''}
     ${gstOn() ? `<div><span class="lbl">GST %</span><div class="seg units">${GST_RATES.map((g) => `<label><input type="radio" name="gst" value="${g}" ${Number(it.gst || 0) === g ? 'checked' : ''}><span>${g}%</span></label>`).join('')}</div></div>
     <div><label class="lbl" for="ihsn">HSN ${L('कोड (ज़रूरी नहीं)', 'code (optional)')}</label><div class="field"><input id="ihsn" name="hsn" inputmode="numeric" maxlength="8" value="${esc(it.hsn || '')}"></div></div>` : ''}
     <div><label class="lbl" for="ibc">${L('बारकोड (ज़रूरी नहीं)', 'Barcode (optional)')}</label><div class="row" style="gap:.5rem"><div class="field grow"><input id="ibc" name="bc" inputmode="numeric" maxlength="40" value="${esc(sh.bc || it.bc || '')}"></div>${canScan() ? `<button class="btn small" type="button" data-act="scan-bc" aria-label="${L('बारकोड स्कैन करें', 'Scan barcode')}">${ic('cam', 20)}</button>` : ''}</div></div>` : ''}
@@ -1799,9 +1897,10 @@ function renderSheet() {
     body = `<div class="row between"><h2 class="h2">🎙 ${L('बोलकर पूछें', 'Ask by voice')}${PRO}</h2><button class="icon-btn plain" data-act="sheet-close" aria-label="${L('बंद करें', 'Close')}">✕</button></div>
     <button class="btn ${ASK.on ? 'due' : 'primary'} block" data-act="ask-mic" style="min-height:3.4rem">${ic('mic', 22, '#fff')} ${ASK.on ? L('सुन रहा हूँ… बोलिए', 'Listening… speak') : L('दबाकर बोलें', 'Tap and speak')}</button>
     <form data-form="ask" class="row" style="gap:.5rem"><div class="field grow"><input name="q" value="${esc(ASK.q)}" placeholder="${L('या लिखें: आज कितना बिका?', 'Or type: sales today?')}" autocomplete="off"></div><button class="btn" type="submit">${L('पूछें', 'Ask')}</button></form>
-    ${ASK.a ? `<div class="card gold" style="font-size:1.12rem;font-weight:600" data-ans>${esc(ASK.a)}</div>` : ''}
+    ${ASK.a ? `<div class="card gold" style="font-size:1.08rem;font-weight:600;white-space:pre-line" data-ans>${esc(ASK.a)}</div>${!ASK.ai && !ASK.busy && ASK.q ? `<button class="btn small plain" data-act="ask-ai">🤖 ${L('AI से विस्तार से', 'Ask AI for more')}</button>` : ''}` : ''}
+    ${(S.set.aiMem || []).length ? `<details><summary class="sub">🧠 ${L('सिखाई बातें', 'Taught notes')} (${S.set.aiMem.length})</summary><div class="list" style="margin-top:.3rem">${S.set.aiMem.map((x, i) => `<div class="item"><span class="grow" style="font-size:.9rem">${esc(x)}</span><button class="btn small plain" data-act="ai-mem-del" data-i="${i}" aria-label="${L('हटाएँ', 'Remove')}">✕</button></div>`).join('')}</div></details>` : ''}
     <div class="chips" style="flex-wrap:wrap">${[L('आज कितना बिका?', 'Sales today?'), L('कुल उधार कितना है?', 'Total udhar?'), L('गल्ले में कितना होना चाहिए?', 'Cash in drawer?'), L('इस महीने की बिक्री', 'Sales this month'), L('आज के ऑर्डर', 'Orders today')].map((q) => `<button class="chip" data-act="ask-q" data-q="${esc(q)}">${esc(q)}</button>`).join('')}</div>
-    <p class="sub" style="margin:0">${L('जवाब फ़ोन में ही बनता है — आपकी आवाज़ या हिसाब कहीं नहीं भेजा जाता (बोलने को फ़ोन का Google वॉइस टाइपिंग लिखता है)।', 'Answers are worked out on the phone; speech-to-text is done by your phone’s voice typing.')}</p>`;
+    <p class="sub" style="margin:0">${L('सीधे सवाल (बिक्री, बाकी, गल्ला, स्टॉक) फ़ोन में ही हल होते हैं। बाकी सवाल AI से — उसमें सिर्फ़ नाम, रकम और सामान जाते हैं, फ़ोन नंबर या पता कभी नहीं। “याद रखो …” बोलकर कोई बात सिखाएँ।', 'Simple questions are answered on the phone; others go to AI with names and amounts only — never phone numbers or addresses. Say “remember …” to teach it.')}</p>`;
   } else if (sh.type === 'confirm') {
     body = `<h2 class="h2">${sh.title}</h2><p style="margin:0">${sh.text}</p><div class="grid2"><button class="btn" data-act="sheet-close">${L('रहने दें', 'Cancel')}</button><button class="btn due" data-act="confirm-yes">${sh.yes}</button></div>`;
   }
@@ -1894,7 +1993,7 @@ async function saveEntry() {
 }
 
 const rateLbl = (u) => (perOf(u) === 100 ? L(`दाम (100 ${u} का)`, `Price (per 100 ${u})`) : L(`दाम (1 ${u} का)`, `Price (per ${u})`)) + ' *';
-const billMsg = (b) => { const c = b.cid && cust(b.cid), t = billText(b, { shop: shopName(), phone: S.set.shop.phone, name: c ? c.name.split(' ')[0] : '', lang: S.set.lang }); if (!c || !loyalOn()) return t; const p = points(c.id, S.bills, loyal().per), got = Math.floor(b.total / (loyal().per * 100)); return t + `\n⭐ ${L('इस बिल से', 'This bill')} +${got} ${L('पॉइंट', 'points')} · ${L('कुल', 'total')} ${p.bal}`; };
+const billMsg = (b) => { const c = b.cid && cust(b.cid), t = billText(b, { shop: shopName(), phone: S.set.shop.phone, name: c ? c.name.split(' ')[0] : '', lang: S.set.lang }); if (!c || !loyalOn()) return t; const p = points(c.id, S.bills, loyal().per, c.ptsOpen || 0), got = Math.floor(b.total / (loyal().per * 100)); return t + `\n⭐ ${L('इस बिल से', 'This bill')} +${got} ${L('पॉइंट', 'points')} · ${L('कुल', 'total')} ${p.bal}`; };
 function addLine(it, qty) {
   const B = C(), l = it.id && B.lines.find((x) => x.iid === it.id), q = qty || startQty(it.unit);
   if (l) l.qty = Math.round((l.qty + q) * 1000) / 1000; else B.lines.push({ iid: it.id || null, name: it.name, unit: it.unit || '', rate: it.rate, per: it.per || 1, qty: q, ...(it.gst ? { g: it.gst } : {}), ...(it.hsn ? { hsn: it.hsn } : {}) });
@@ -2175,6 +2274,7 @@ async function onSubmit(ev) {
     const fx = S.set.mode === 'full' ? { cost: cost > 0 ? cost : 0, low: Number(d.low) > 0 ? Number(d.low) : 0, bc, ...(gstOn() ? { gst: GST_RATES.includes(Number(d.gst)) ? Number(d.gst) : 0, hsn: (d.hsn || '').replace(/\D/g, '').slice(0, 8) } : {}) } : {};
     const unit = d.unit || 'पीस', dx = isDist() ? { co: d.co || '', pk: d.pk && Number(d.pp) > 0 ? d.pk : '', pp: d.pk && Number(d.pp) > 0 ? Number(d.pp) : 0 } : {};
     const it = S.sheet.id ? { ...S.items.find((x) => x.id === S.sheet.id), name, rate, unit, per: perOf(unit), ...dx, ...fx, updatedAt: now } : { id: db.newId(), name, rate, unit, per: perOf(unit), ...dx, ...fx, createdAt: now };
+    if (d.milk !== undefined) { const mv = String(d.milk).trim(); if (mv === '') delete it.milk; else if (Number(mv.replace(',', '.')) >= 0) it.milk = Math.round(Number(mv.replace(',', '.')) * 1000) / 1000; }
     await putRec('items', it); onlineSoon();
     const toBill = S.sheet.from === 'bill' && C();
     if (toBill) { addLine(it); toBill.q = ''; }
@@ -2567,8 +2667,41 @@ const ACT = {
   'o-done': async (t) => {
     const o = curOrder(), i = +t.dataset.i, items = o.items.map((x, j) => (j === i ? { ...x, done: !x.done, doneAt: !x.done ? new Date().toISOString() : undefined } : x));
     await putRec('orders', { ...o, items }); render();
+    if (items.every((x) => x.done)) webSt(S.orders.find((x) => x.id === o.id), 'delivered');
   },
-  'o-alldone': async () => { const o = curOrder(), now = new Date().toISOString(); await putRec('orders', { ...o, items: o.items.map((x) => (x.done ? x : { ...x, done: true, doneAt: now })) }); render(); toast(L('सब दे दिया ✓', 'All delivered ✓')); },
+  'web-out': () => webSt(curOrder(), 'out'),
+  'mbi-pick': () => pickFile('application/json,.json', async (f) => {
+    let st; try { st = JSON.parse(await f.text()); } catch (e) { toast(L('यह फ़ाइल पढ़ी नहीं गई', 'Could not read this file')); return; }
+    toast(L('फ़ाइल पढ़ रहे हैं…', 'Reading…'));
+    const milk = await mbCatalogMilk();
+    try { MBI.R = mbToDD(st, { today: todayKey(), milk: milk || MB_MILK }); MBI.file = f.name; MBI.done = null; render(); }
+    catch (e) { logErr('mbi', e); toast(L('यह MB ऐप की बैकअप फ़ाइल नहीं लगती', 'This does not look like an MB backup')); }
+  }),
+  'mbi-reset': () => { MBI.R = null; MBI.done = null; render(); },
+  'mbi-go': async () => {
+    const R = MBI.R; if (!R || MBI.busy) return;
+    MBI.busy = true; render();
+    try {
+      if (!S.set.onboarded) S.set = { ...S.set, onboarded: true, mode: 'full', cat: 'sweets', since: new Date().toISOString(), welcome: 9 };
+      for (const k of ['items', 'customers', 'entries', 'orders', 'suppliers', 'stx']) for (const o of R[k]) { const old = S[k].find((x) => x.id === o.id); await putRec(k, old ? { ...old, ...o } : o); }
+      const sh = S.set.shop || {};
+      S.set.shop = { ...sh, name: sh.name || R.shop.name, phone: sh.phone || R.shop.phone, addr: sh.addr || R.shop.addr, owner: sh.owner || R.shop.owner, vpa: sh.vpa || R.shop.vpa, fssai: sh.fssai || R.shop.fssai };
+      if (R.loyalOn) S.set.loyal = { ...loyal(), on: true, per: 50 };
+      S.set.mbImported = { at: new Date().toISOString(), file: MBI.file, n: R.customers.length };
+      await saveSet(); normalize();
+      MBI.done = mbOnlyTotals(); toast(L('✓ हिसाब आ गया', '✓ Imported'));
+    } catch (e) { logErr('mbi-go', e); toast(L('पूरा नहीं हो पाया — फिर “डायरी में डालें” दबाएँ (दोहराव नहीं होगा)', 'Not finished — tap import again (no duplicates)')); }
+    MBI.busy = false; render();
+  },
+  'ask-ai': () => askAI(ASK.q),
+  'ai-mem-del': async (t) => { S.set.aiMem = (S.set.aiMem || []).filter((_, i) => i !== +t.dataset.i); await saveSet(); renderSheet(); },
+  'rep-pdf': () => {
+    let el = document.getElementById('print'); if (!el) { el = document.createElement('div'); el.id = 'print'; document.body.appendChild(el); }
+    const m = $app.querySelector('main').cloneNode(true); m.querySelectorAll('button, .icon-btn, script').forEach((x) => x.remove());
+    el.innerHTML = `<div style="width:186mm;font:12px/1.45 Mukta,sans-serif;color:#000"><h2 style="margin:0 0 4mm">${esc(shopName())}</h2>${m.innerHTML}</div>`;
+    window.print();
+  },
+  'o-alldone': async () => { const o = curOrder(), now = new Date().toISOString(); await putRec('orders', { ...o, items: o.items.map((x) => (x.done ? x : { ...x, done: true, doneAt: now })) }); render(); toast(L('सब दे दिया ✓', 'All delivered ✓')); webSt(S.orders.find((x) => x.id === o.id), 'delivered'); },
   'o-pay': () => openSheet({ type: 'opay', id: route().id }),
   'o-wa': () => { const o = curOrder(), c = cust(o.cid); waOpen(c ? c.phone : '', orderMsg(o)); },
   'o-photo': () => openSheet({ type: 'billimg', oid: route().id }),

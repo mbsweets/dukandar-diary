@@ -36,8 +36,8 @@ export function monthReport(month, st) {
 }
 
 /** पॉइंट: हर ₹per की ख़रीद पर 1 पॉइंट; बिल में इस्तेमाल हुए पॉइंट घटते हैं */
-export function points(cid, bills, per = 100) {
+export function points(cid, bills, per = 100, open = 0) {
   let earned = 0, used = 0;
   for (const b of bills) { if (b.del || b.cid !== cid) continue; earned += Math.floor(b.total / (per * 100)); used += b.redeem || 0; }
-  return { earned, used, bal: earned - used };
+  return { earned: earned + open, used, bal: earned + open - used };
 }

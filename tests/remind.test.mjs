@@ -35,7 +35,7 @@ test('याद: गल्ला, ऑर्डर, तैयारी, सप्
 });
 
 test('याद: बंद करें, दिन बंद हो चुका, उधार मोड, समय से पहले नहीं', () => {
-  const st = base(); st.set.rem = { prep: { on: false }, udhar: { on: false }, backup: { on: false }, status: { on: false } }; st.days = [{ id: D, closedAt: at(D, 20), counted: 0 }];
+  const st = base(); st.set.rem = { prep: { on: false }, udhar: { on: false }, backup: { on: false }, status: { on: false }, week: { on: false } }; st.days = [{ id: D, closedAt: at(D, 20), counted: 0 }];
   const r = remindersFor(D, st);
   // तैयारी बंद, पर ऑर्डर #2 में अपनी अलग याद लगी है — वो आएगी; #1 वाली नहीं
   assert.deepEqual(r.map((x) => x.id).sort(), ['orders:' + D, 'prep:o2:2026-12-14', 'sup:s1:' + D]);
@@ -58,4 +58,13 @@ test('रोज़ का स्टेटस: त्योहार के द�
   const q = remindersFor('2026-12-10', st).find((r) => r.kind === 'status');
   assert.ok(q && q.url === '#/poster?k=quote');
   assert.ok(!remindersFor('2026-12-10', { ...st, set: { ...st.set, rem: { status: { on: false } } } }).some((r) => r.kind === 'status'));
+});
+
+test('हफ़्ते/महीने की रिपोर्ट और ऑर्डर के लिए दूध की याद', () => {
+  const st = base();
+  assert.ok(remindersFor('2026-12-13', st).some((r) => r.kind === 'week'));
+  assert.ok(!remindersFor('2026-12-14', st).some((r) => r.kind === 'week'));
+  const m = remindersFor('2027-01-01', st).find((r) => r.kind === 'month'); assert.ok(m && m.url === '#/report?m=2026-12');
+  const st2 = { ...st, items: [{ id: 'r', name: 'रसगुल्ला', milk: 2 }], orders: [{ id: 'z', day: '2026-12-15', items: [{ iid: 'r', name: 'रसगुल्ला', qty: 3 }] }] };
+  const x = remindersFor('2026-12-13', st2).find((r) => r.kind === 'milkneed'); assert.ok(x && x.title.includes('परसों 6 L'));
 });

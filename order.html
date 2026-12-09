@@ -42,6 +42,12 @@ input,textarea,select{width:100%;font:inherit;padding:.65rem .8rem;border:1px so
 .ok{text-align:center;padding:2rem 1rem}.ok .big{font:800 2rem Baloo,Mukta,sans-serif;color:var(--got)}
 .muted{color:var(--muted)}.foot{text-align:center;color:var(--muted);font-size:.85rem;margin:1.4rem 0}.foot a{color:var(--acc)}
 .empty{text-align:center;color:var(--muted);padding:2rem 0}
+.chips{display:flex;gap:.4rem;flex-wrap:wrap}.chips button{all:unset;cursor:pointer;border:1.5px solid var(--line);border-radius:999px;padding:.4rem .85rem;font-weight:700;font-size:.95rem;background:#fff}
+.chips button.on{border-color:var(--acc);background:#FBEDEA;color:var(--acc)}
+.steps{display:flex;flex-direction:column;gap:.2rem;margin:1rem 0;text-align:left}.steps div{display:flex;gap:.7rem;align-items:center;padding:.55rem .8rem;border-radius:12px;color:var(--muted)}
+.steps div b{width:1.8rem;height:1.8rem;border-radius:50%;display:grid;place-items:center;background:#EEE;color:#888;font-size:.95rem}
+.steps div.done{color:var(--ink)}.steps div.done b{background:var(--got);color:#fff}.steps div.now{background:#FFF6DF;color:var(--ink);font-weight:700}.steps div.now b{background:var(--gold);color:#3A2600}
+.locok{color:var(--got);font-weight:700}
 </style>
 </head>
 <body>
@@ -51,7 +57,7 @@ input,textarea,select{width:100%;font:inherit;padding:.65rem .8rem;border:1px so
 <script>
 'use strict';
 const SRV = 'https://script.google.com/macros/s/AKfycbyqOfm7ph5E8PsuUwsQpaeDNGtowKWXqBG6Yz8LqyAuHamba3A2sEnJqzYzCgpBECPF/exec';
-const P = new URLSearchParams(location.search), CODE = (P.get('s') || '').toLowerCase();
+const P = new URLSearchParams(location.search), CODE = (P.get('s') || '').toLowerCase(), TID = P.get('t') || '', TK = P.get('k') || '';
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const rs = (p) => '₹' + (Math.round(p) / 100).toLocaleString('en-IN', { maximumFractionDigits: 2 });
@@ -63,7 +69,12 @@ let SHOP = null, CART = {}, Q = '', STAGE = 'list', F = {}, BUSY = false, ERR = 
 try { F = JSON.parse(localStorage.getItem('dd-o-' + CODE) || '{}'); } catch (e) { F = {}; }
 if (P.get('n')) F.name = P.get('n');
 if (P.get('p')) F.phone = P.get('p');
-F.mode = F.mode || 'home'; F.when = F.when || '';
+F.mode = F.mode || 'home';
+const SLOTS = [['08:00', 'सुबह 8–11', 11], ['11:00', 'दोपहर 11–2', 14], ['14:00', 'दोपहर 2–5', 17], ['17:00', 'शाम 5–8', 20]];
+const dk = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+const slotsFor = (day) => SLOTS.filter((x) => day !== dk(0) || new Date().getHours() < x[2] - 1);
+const dayName = (d) => (d === dk(0) ? 'आज' : d === dk(1) ? 'कल' : d === dk(2) ? 'परसों' : d.split('-').reverse().slice(0, 2).join('/'));
+const myOrders = () => { try { return JSON.parse(localStorage.getItem('dd-my-' + CODE) || '[]'); } catch (e) { return []; } };
 
 async function load() {
   if (!/^[a-z0-9]{6}$/.test(CODE)) return fail('यह लिंक अधूरा है — दुकान से दोबारा लिंक माँगें।');
@@ -72,9 +83,10 @@ async function load() {
     if (!r.ok) return fail('यह दुकान नहीं मिली — दुकान से नया लिंक माँगें।');
     SHOP = r.shop;
     if (!SHOP.home) F.mode = 'pick'; else if (!SHOP.pick) F.mode = 'home';
-    if (SHOP.dist) { F.mode = 'home'; F.when = F.when || 'कल सुबह'; }
+    if (SHOP.dist) F.mode = 'home';
+    F.dd = slotsFor(dk(0)).length && !SHOP.dist ? dk(0) : dk(1); F.sl = slotsFor(F.dd)[0] ? slotsFor(F.dd)[0][0] : '08:00';
     document.title = SHOP.name + ' — ऑनलाइन ऑर्डर';
-    draw();
+    if (TID && TK) { STAGE = 'track'; track(); } else draw();
   } catch (e) { fail('इंटरनेट नहीं मिला — थोड़ी देर बाद फिर खोलें।'); }
 }
 function fail(t) { $('hd').innerHTML = '<h1>ऑनलाइन ऑर्डर</h1>'; $('m').innerHTML = '<div class="empty">' + esc(t) + '</div>' + foot(); }
@@ -86,15 +98,33 @@ function head() {
   const s = SHOP;
   return `<h1>${esc(s.name)}</h1>${s.addr ? `<p>${esc(s.addr)}</p>` : ''}<div class="row">${s.phone ? `<a href="tel:+91${esc(s.phone)}">📞 कॉल करें</a><a href="https://wa.me/91${esc(s.phone)}" target="_blank" rel="noopener">WhatsApp</a>` : ''}</div>`;
 }
+const ST = [['new', 'ऑर्डर दुकान को मिल गया'], ['accepted', 'दुकान ने मंज़ूर किया'], ['out', 'रास्ते में है'], ['delivered', 'पहुँच गया ✓']];
+let TRK = null;
+async function track() {
+  try { TRK = await (await fetch(SRV + '?a=st&c=' + CODE + '&t=' + encodeURIComponent(TID) + '&k=' + encodeURIComponent(TK))).json(); } catch (e) { TRK = { ok: false, error: 'net' }; }
+  draw(); clearTimeout(track.t); if (TRK && TRK.ok && TRK.st !== 'delivered' && TRK.st !== 'rejected') track.t = setTimeout(track, 30000);
+}
 function draw() {
   $('hd').innerHTML = head();
   const m = $('m'), bar = $('bar');
+  if (STAGE === 'track') {
+    bar.hidden = true;
+    if (!TRK) { m.innerHTML = '<div class="empty">हालत देख रहे हैं…</div>'; return; }
+    if (!TRK.ok) { m.innerHTML = `<div class="empty">${TRK.error === 'net' ? 'इंटरनेट नहीं मिला — थोड़ी देर बाद' : 'यह ऑर्डर नहीं मिला (14 दिन से पुराना हो सकता है)'}</div>` + foot(); return; }
+    const i = ST.findIndex((x) => x[0] === TRK.st);
+    m.innerHTML = `<div class="ok" style="padding-top:1rem"><div class="big" style="font-size:1.5rem;color:var(--ink)">ऑर्डर नं. ${esc(TID.slice(0, 4).toUpperCase())}</div>
+      ${TRK.st === 'rejected' ? '<p class="err" style="font-size:1.1rem">माफ़ कीजिए — दुकान यह ऑर्डर नहीं ले पाई। कृपया कॉल करें।</p>' : `<div class="steps">${ST.map((x, j) => `<div class="${j < i ? 'done' : j === i ? (i === 3 ? 'done' : 'now') : ''}"><b>${j < i || i === 3 ? '✓' : j + 1}</b>${x[1]}</div>`).join('')}</div>`}
+      <p class="muted">${TRK.at ? 'आख़िरी बदलाव: ' + new Date(TRK.at).toLocaleString('hi-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : ''}</p>
+      <button class="btn plain" onclick="location.href='?s=${CODE}'">नया ऑर्डर करें</button></div>` + foot();
+    return;
+  }
   if (STAGE === 'done') {
     bar.hidden = true;
     const msg = `नमस्ते, मैंने ऑनलाइन ऑर्डर भेजा है — नं. ${DONE.no}, कुल ${rs(DONE.total)}। नाम: ${F.name}`;
     m.innerHTML = `<div class="ok"><div class="big">✓ ऑर्डर भेज दिया</div><p style="font-size:1.1rem">ऑर्डर नं. <b>${esc(DONE.no)}</b> · कुल <b>${rs(DONE.total)}</b></p>
       <p class="muted">दुकान आपको फ़ोन या WhatsApp पर पुष्टि करेगी।</p>
       ${SHOP.phone ? `<a class="btn wa" href="https://wa.me/91${esc(SHOP.phone)}?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener" style="margin-top:1rem">WhatsApp पर दुकान को बताएँ</a>` : ''}
+      ${DONE.t ? `<a class="btn plain" style="margin-top:.6rem" href="?s=${CODE}&t=${encodeURIComponent(DONE.t)}&k=${encodeURIComponent(DONE.k)}">📦 ऑर्डर की हालत देखें</a>` : ''}
       <button class="btn plain" style="margin-top:.6rem" onclick="CART={};STAGE='list';draw()">और ऑर्डर करें</button></div>` + foot();
     return;
   }
@@ -110,6 +140,7 @@ function draw() {
     }
     m.innerHTML = (SHOP.open ? '' : '<div class="note closed">अभी दुकान ऑनलाइन ऑर्डर नहीं ले रही — बाद में आएँ या कॉल करें।</div>')
       + (SHOP.note ? `<div class="note">${esc(SHOP.note)}</div>` : '')
+      + (myOrders().length ? `<div class="note">📦 आपके ऑर्डर: ${myOrders().slice(0, 3).map((x) => `<a href="?s=${CODE}&t=${encodeURIComponent(x.t)}&k=${encodeURIComponent(x.k)}" style="color:var(--acc);font-weight:700">${esc(x.no)}</a>`).join(' · ')} — हालत देखें</div>` : '')
       + `<input class="search" id="q" placeholder="सामान खोजें" value="${esc(Q)}" autocomplete="off">`
       + (html || '<div class="empty">कोई सामान नहीं मिला</div>') + foot();
     const n = lines().length, t = total();
@@ -120,7 +151,6 @@ function draw() {
   }
   // फ़ॉर्म
   const ls = lines(), t = total(), d = !!SHOP.dist;
-  const whens = d ? ['कल सुबह', 'आज ही', 'परसों सुबह'] : ['जल्दी से जल्दी', 'आज शाम', 'कल सुबह', 'कल शाम'];
   m.innerHTML = `<div class="card">${ls.map((x) => `<div class="sum"><span>${esc(x.it.n)} × ${qn(x.q)}${x.it.u && x.it.u !== 'पीस' ? ' ' + esc(x.it.u) : ''}</span><b>${rs(amt(x.it, x.q))}</b></div>`).join('')}
     <div class="sum t"><span>कुल</span><span>${rs(t)}</span></div>${SHOP.min && t < SHOP.min ? `<p class="err">कम से कम ${rs(SHOP.min)} का ऑर्डर लें</p>` : ''}
     <button class="btn plain" style="margin-top:.6rem" onclick="STAGE='list';draw()">← सामान बदलें</button></div>
@@ -128,18 +158,30 @@ function draw() {
     <label for="fn">${d ? 'दुकान का नाम' : 'आपका नाम'} *</label><input id="fn" maxlength="40" value="${esc(F.name || '')}" autocomplete="name">
     <label for="fp">मोबाइल नंबर *</label><input id="fp" inputmode="tel" maxlength="14" value="${esc(F.phone || '')}" autocomplete="tel">
     ${!d && SHOP.home && SHOP.pick ? `<label>कैसे लेंगे?</label><div class="seg"><button class="${F.mode === 'home' ? 'on' : ''}" data-mode="home">🛵 घर पर दें</button><button class="${F.mode === 'pick' ? 'on' : ''}" data-mode="pick">🏪 दुकान से ले जाऊँगा</button></div>` : ''}
-    ${F.mode === 'home' ? `<label for="fa">${d ? 'दुकान का पता / रूट' : 'घर का पता'} ${d ? '' : '*'}</label><textarea id="fa" rows="2" maxlength="140" autocomplete="street-address">${esc(F.addr || '')}</textarea>` : ''}
-    <label for="fw">कब चाहिए?</label><select id="fw">${whens.map((w) => `<option ${F.when === w ? 'selected' : ''}>${w}</option>`).join('')}</select>
+    ${F.mode === 'home' ? `<label for="fa">${d ? 'दुकान का पता / रूट' : 'गाँव / मोहल्ला और पता'} ${d ? '' : '*'}</label><textarea id="fa" rows="2" maxlength="140" autocomplete="street-address">${esc(F.addr || '')}</textarea>
+    ${d ? '' : `<div style="margin-top:.5rem">${F.loc ? `<span class="locok">📍 लोकेशन जुड़ गई ✓</span> <button class="add" style="padding:.2rem .6rem;font-size:.85rem" data-loc="x">हटाएँ</button>` : `<button class="add" data-loc="1">📍 मेरी लोकेशन जोड़ें (घर ढूँढने में आसानी)</button>`}</div>`}` : ''}
+    <label>कब चाहिए?</label><div class="chips">${[0, 1, 2].filter((n) => slotsFor(dk(n)).length).map((n) => `<button data-dd="${dk(n)}" class="${F.dd === dk(n) ? 'on' : ''}">${dayName(dk(n))}</button>`).join('')}<input type="date" id="fdd" min="${dk(0)}" value="${F.dd > dk(2) ? F.dd : ''}" style="width:auto;padding:.35rem .5rem" aria-label="और कोई दिन"></div>
+    <div class="chips" style="margin-top:.45rem">${slotsFor(F.dd).map((x) => `<button data-sl="${x[0]}" class="${F.sl === x[0] ? 'on' : ''}">${x[1]}</button>`).join('')}</div>
     <label for="fo">कुछ और (ज़रूरी नहीं)</label><input id="fo" maxlength="140" value="${esc(F.note || '')}" placeholder="${d ? 'जैसे: खाली कैरेट वापस ले जाना' : 'जैसे: कम मीठा, 5 बजे के बाद'}">
     ${ERR ? `<p class="err">${esc(ERR)}</p>` : ''}</div>` + foot();
   bar.hidden = false;
   bar.innerHTML = `<button class="btn" id="send" ${BUSY || !SHOP.open || (SHOP.min && t < SHOP.min) ? 'disabled' : ''}>${BUSY ? 'भेज रहे हैं…' : 'ऑर्डर भेजें · ' + rs(t)}</button>`;
   $('send').onclick = send;
   m.querySelectorAll('[data-mode]').forEach((b) => (b.onclick = () => { keep(); F.mode = b.dataset.mode; draw(); }));
+  m.querySelectorAll('[data-dd]').forEach((b) => (b.onclick = () => { keep(); F.dd = b.dataset.dd; if (!slotsFor(F.dd).some((x) => x[0] === F.sl)) F.sl = (slotsFor(F.dd)[0] || SLOTS[0])[0]; draw(); }));
+  m.querySelectorAll('[data-sl]').forEach((b) => (b.onclick = () => { keep(); F.sl = b.dataset.sl; draw(); }));
+  const fdd = $('fdd'); if (fdd) fdd.onchange = () => { if (fdd.value >= dk(0)) { keep(); F.dd = fdd.value; if (!slotsFor(F.dd).some((x) => x[0] === F.sl)) F.sl = (slotsFor(F.dd)[0] || SLOTS[0])[0]; draw(); } };
+  m.querySelectorAll('[data-loc]').forEach((b) => (b.onclick = () => {
+    keep();
+    if (b.dataset.loc === 'x') { F.loc = ''; return draw(); }
+    if (!navigator.geolocation) { ERR = 'इस फ़ोन में लोकेशन नहीं मिलती — पता साफ़ लिखें'; return draw(); }
+    b.textContent = 'लोकेशन ढूँढ रहे हैं…';
+    navigator.geolocation.getCurrentPosition((p) => { F.loc = p.coords.latitude.toFixed(5) + ',' + p.coords.longitude.toFixed(5); ERR = ''; draw(); }, () => { ERR = 'लोकेशन नहीं मिली — फ़ोन की Location चालू करें, या पता साफ़ लिखें'; draw(); }, { enableHighAccuracy: true, timeout: 15000 });
+  }));
 }
 function keep() {
   const v = (id) => ($(id) ? $(id).value.trim() : undefined);
-  ['name:fn', 'phone:fp', 'addr:fa', 'when:fw', 'note:fo'].forEach((x) => { const [k, id] = x.split(':'), val = v(id); if (val !== undefined) F[k] = val; });
+  ['name:fn', 'phone:fp', 'addr:fa', 'note:fo'].forEach((x) => { const [k, id] = x.split(':'), val = v(id); if (val !== undefined) F[k] = val; });
 }
 async function send() {
   keep(); ERR = '';
@@ -150,11 +192,12 @@ async function send() {
   if (ERR) return draw();
   BUSY = true; draw();
   try {
-    const o = { name: F.name, phone, mode: F.mode, addr: F.mode === 'home' ? (F.addr || 'दुकान पर') : '', when: F.when, note: F.note || '', lines: lines().map((x) => ({ n: x.it.n, q: x.q })) };
+    const sl = SLOTS.find((x) => x[0] === F.sl) || SLOTS[0];
+    const o = { name: F.name, phone, mode: F.mode, addr: F.mode === 'home' ? (F.addr || 'दुकान पर') : '', when: dayName(F.dd) + ' · ' + sl[1], dd: F.dd, tm: sl[0], loc: F.mode === 'home' ? F.loc || '' : '', note: F.note || '', lines: lines().map((x) => ({ n: x.it.n, q: x.q })) };
     const r = await (await fetch(SRV, { method: 'POST', body: JSON.stringify({ action: 'order', code: CODE, o }) })).json();
     if (r.ok) {
       DONE = r; STAGE = 'done'; CART = {};
-      try { localStorage.setItem('dd-o-' + CODE, JSON.stringify({ name: F.name, phone, addr: F.addr || '', mode: F.mode })); } catch (e) { /* कुछ नहीं */ }
+      try { localStorage.setItem('dd-o-' + CODE, JSON.stringify({ name: F.name, phone, addr: F.addr || '', mode: F.mode })); if (r.t) localStorage.setItem('dd-my-' + CODE, JSON.stringify([{ t: r.t, k: r.k, no: r.no }, ...myOrders()].slice(0, 5))); } catch (e) { /* कुछ नहीं */ }
     } else ERR = ({ closed: 'दुकान अभी ऑर्डर नहीं ले रही', phone: 'सही मोबाइल नंबर लिखें', name: 'नाम लिखें', addr: 'पता लिखें', empty: 'सूची में से सामान चुनें', min: 'कम से कम ' + rs(r.min || 0) + ' का ऑर्डर लें', busy: 'बहुत ज़्यादा ऑर्डर — थोड़ी देर बाद या दुकान को कॉल करें', shop: 'दुकान नहीं मिली' })[r.error] || 'ऑर्डर नहीं गया — फिर कोशिश करें';
   } catch (e) { ERR = 'इंटरनेट नहीं मिला — फिर कोशिश करें'; }
   BUSY = false; draw(); scrollTo(0, 0);

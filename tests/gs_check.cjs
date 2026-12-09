@@ -102,4 +102,20 @@ const b2 = fetched.filter((f) => /fcm/.test(f.url)).length; ctx.tick();
 check(fetched.filter((f) => /fcm/.test(f.url)).length === b2, '7 बार (30 मिनट) के बाद घंटी बंद');
 check(post({ action: 'ack', tok, ids: ib.list.map((x) => x.id) }).n === 6 && books.Orders.length === 1, 'ऐप ने ले लिया → सर्वर से मिटा');
 
+
+// ---------- ग्राहक के ऑर्डर की हालत + सहायक AI ----------
+const o2 = post({ action: 'order', code: sv.code, o: { name: 'गीता', phone: '9333333333', mode: 'home', addr: 'वार्ड 1', dd: '2026-12-10', tm: '17:00', loc: '26.1542,85.8918', when: 'कल · शाम 5–8', lines: [{ n: 'रसगुल्ला', q: 4 }] } });
+check(o2.ok && o2.t && o2.k, 'ऑर्डर पर ग्राहक को हालत देखने की गुप्त चाबी मिली');
+check(get({ a: 'st', c: sv.code, t: o2.t, k: o2.k }).st === 'new', 'ग्राहक: हालत "new"');
+check(get({ a: 'st', c: sv.code, t: o2.t, k: 'ग़लत' }).ok === false, 'ग़लत चाबी से हालत नहीं दिखती');
+const ib2 = post({ action: 'inbox', tok }).list.find((x) => x.id === o2.t);
+check(ib2 && ib2.dd === '2026-12-10' && ib2.tm === '17:00' && ib2.loc === '26.1542,85.8918', 'दुकान को दिन, समय और लोकेशन मिली');
+check(post({ action: 'st', tok, id: o2.t, st: 'out' }).ok && get({ a: 'st', c: sv.code, t: o2.t, k: o2.k }).st === 'out', 'दुकान ने "रास्ते में" किया → ग्राहक को दिखा');
+check(post({ action: 'st', tok, id: o2.t, st: 'hacked' }).ok === false, 'ग़लत हालत मना');
+const st2 = books.Status.find((r) => r[0] === o2.t); check(st2 && !/गीता|9333|वार्ड/.test(st2.join('|')), 'हालत वाली शीट में नाम/फ़ोन/पता नहीं');
+const ai = post({ action: 'ai', tok, q: 'आज कितना बिका?', ctx: JSON.stringify({ today: { sales: 1200 } }), hist: [{ r: 'u', t: 'नमस्ते' }, { r: 'a', t: 'नमस्ते!' }] });
+check(ai.ok && ai.a, 'सहायक AI ने जवाब दिया');
+const gcall = fetched.filter((f) => /generativelanguage/.test(f.url)).pop(), gb = JSON.parse(gcall.opt.payload);
+check(gb.systemInstruction && gb.contents.length === 3 && gb.contents[2].parts[0].text.includes('आज कितना बिका'), 'AI को सिस्टम निर्देश + पिछली बातें + सवाल गया');
+check(post({ action: 'ai', tok, q: 'x', ctx: 'राम 9123456789' }).error === 'pii', 'फ़ोन नंबर वाला संदर्भ AI को नहीं जाता');
 console.log(`\n${ok} ठीक, ${bad} गलत`); process.exit(bad ? 1 : 0);

@@ -23,7 +23,7 @@ with sync_playwright() as p:
     pg.goto(BASE); pg.click('text=डेमो दुकान देखें'); pg.wait_for_selector('text=आज की बिक्री')
     pg.click('a[href="#/notify"]'); pg.wait_for_selector('text=सूचनाएँ और याद')
     check('फ़ोन पर सूचना चालू ✓' in main(), 'इजाज़त मिलने पर "चालू ✓"')
-    check(pg.locator('[data-act="rem-toggle"]').count() == 11, '11 तरह की याद (स्टॉक, स्टेटस, वादा, जन्मदिन, त्योहार भी), सबमें बंद/चालू')
+    check(pg.locator('[data-act="rem-toggle"]').count() == 14, '14 तरह की याद (स्टॉक, स्टेटस, वादा, जन्मदिन, त्योहार, दूध, हफ़्ता, महीना भी), सबमें बंद/चालू')
     hm = pg.evaluate("(() => { const d = new Date(Date.now() - 120000); return String(d.getHours()).padStart(2,'0') + ':' + String(d.getMinutes()).padStart(2,'0'); })()")
     pg.fill('input[data-k="galla"][data-f="t"]', hm); pg.fill('input[data-k="orders"][data-f="t"]', hm); pg.wait_for_timeout(200)
     pg.reload(); pg.wait_for_selector('text=सूचनाएँ और याद')

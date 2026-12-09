@@ -2,6 +2,8 @@
    1) ऐप बंद हो तब भी तय समय पर घंटी (Web Push — MB Sweets वाला आज़माया हुआ कोड)
    2) कॉपी/रजिस्टर की फ़ोटो से खाता (Gemini AI)
    3) ऑनलाइन दुकान: ग्राहक लिंक से ऑर्डर दे → दुकानदार के फ़ोन पर घंटी (30 मिनट तक हर 5 मिनट, जब तक ऐप ऑर्डर न ले ले)
+   4) ग्राहक अपने ऑर्डर की हालत देखे (मंज़ूर / रास्ते में / पहुँचा) — सर्वर पर सिर्फ़ id + हालत, 14 दिन
+   5) सहायक AI (Gemini) — ऐप सिर्फ़ गिनती/रकम/नाम भेजता है, फ़ोन नंबर या पता कभी नहीं
    सुरक्षा:
    - हर अनुरोध Firebase लॉगिन टोकन से जाँचा जाता है (बिना लॉगिन कुछ नहीं)
    - याद के लिए सर्वर पर सिर्फ़ id + समय रहता है
@@ -9,7 +11,7 @@
    - घंटी में ग्राहक का नाम, फ़ोन या पता कभी नहीं जाता
    - Gemini की चाबी सिर्फ़ Script properties (GEMINI_KEY) में — कोड या ऐप में कभी नहीं
    पहली बार: setup() चलाएँ → Deploy → Web app (Execute as: Me, Who has access: Anyone) */
-var VERSION = 2;
+var VERSION = 3;
 var FB_API_KEY = 'AIzaSyC_wUadj-Zoapie-XoPVnnnTghjJZGB60I';   // Firebase की सार्वजनिक web key (गुप्त नहीं)
 var APP_URL = 'https://mbsweets.github.io/dukandar-diary/';
 var MODELS = ['gemini-flash-latest', 'gemini-flash-lite-latest', 'gemini-2.5-flash'];
@@ -73,6 +75,7 @@ function doGet(e) {
     var s = shopGet_(p.c);
     return out_(s ? { ok: true, shop: s.data } : { ok: false, error: 'shop' });
   }
+  if (p.a === 'st') return out_(stGet_(p.c, p.t, p.k));   // ग्राहक: मेरे ऑर्डर की हालत
   return out_({ ok: true, v: VERSION, vapid: wpVapid_().pub, ai: !!props_().getProperty('GEMINI_KEY') });
 }
 function doPost(e) {
@@ -91,6 +94,8 @@ function doPost(e) {
     if (b.action === 'shop') return out_(shopSave_(uid, b));
     if (b.action === 'inbox') return out_({ ok: true, list: inbox_(uid) });
     if (b.action === 'ack') return out_(ack_(uid, b.ids));
+    if (b.action === 'st') return out_(stSet_(uid, b));
+    if (b.action === 'ai') return out_(ai_(uid, b));
     return out_({ ok: false, error: 'action' });
   } catch (err) {
     return out_({ ok: false, error: 'server', detail: str_(err && err.message || err, 200) });
@@ -304,13 +309,16 @@ function order_(b) {
   if (d.min && total < d.min) return { ok: false, error: 'min', min: d.min };
   if (!rate_('op_' + phone, 5, 3600) || !rate_('os_' + b.code, 80, 3600)) return { ok: false, error: 'busy' };
   var id = Utilities.getUuid().replace(/-/g, '').slice(0, 10);
-  var data = { id: id, at: Date.now(), name: name, phone: phone, mode: mode, addr: addr, when: str_(o.when, 40), note: str_(o.note, 140), lines: lines, total: total };
+  var dd = /^\d{4}-\d{2}-\d{2}$/.test(String(o.dd)) ? String(o.dd) : '', sl = /^\d{2}:\d{2}$/.test(String(o.tm)) ? String(o.tm) : '';
+  var loc = /^-?\d{1,2}\.\d{3,7},-?\d{1,3}\.\d{3,7}$/.test(String(o.loc)) ? String(o.loc) : '';
+  var data = { id: id, at: Date.now(), name: name, phone: phone, mode: mode, addr: addr, when: str_(o.when, 40), dd: dd, tm: sl, loc: mode === 'home' ? loc : '', note: str_(o.note, 140), lines: lines, total: total };
+  var k = Utilities.getUuid().replace(/-/g, '').slice(0, 10);
   var lock = LockService.getScriptLock();
   lock.waitLock(15000);
-  try { tab_('Orders', ORD_HEAD).appendRow([id, b.code, s.uid, JSON.stringify(data), new Date(), 1, Date.now()]); }
+  try { tab_('Orders', ORD_HEAD).appendRow([id, b.code, s.uid, JSON.stringify(data), new Date(), 1, Date.now()]); tab_('Status', ST_HEAD).appendRow([id, b.code, k, 'new', new Date()]); }
   finally { lock.releaseLock(); }
   pushUid_(s.uid, ordMsg_(data));
-  return { ok: true, no: id.slice(0, 4).toUpperCase(), total: total };
+  return { ok: true, no: id.slice(0, 4).toUpperCase(), total: total, t: id, k: k };
 }
 function pushUid_(uid, data) {
   var sh = sheet_(), v = sh.getDataRange().getValues(), dead = [], n = 0;
@@ -349,6 +357,59 @@ function orderRepeat_(now) {
     sh.getRange(r + 1, 6, 1, 2).setValues([[pushes + 1, now]]);
   }
   old.reverse().forEach(function (n) { sh.deleteRow(n); });
+}
+
+/* ---------- ग्राहक के ऑर्डर की हालत (सिर्फ़ id + हालत; 14 दिन) ---------- */
+var ST_HEAD = ['id', 'code', 'k', 'st', 'updated'];
+var ST_OK = ['new', 'accepted', 'out', 'delivered', 'rejected'];
+function stGet_(code, id, k) {
+  var v = tab_('Status', ST_HEAD).getDataRange().getValues();
+  for (var r = 1; r < v.length; r++) if (v[r][0] === String(id) && v[r][1] === String(code) && v[r][2] === String(k)) return { ok: true, st: v[r][3], at: new Date(v[r][4]).getTime() || 0 };
+  return { ok: false, error: 'st' };
+}
+function stSet_(uid, b) {
+  var st = String(b.st || ''), id = String(b.id || '');
+  if (ST_OK.indexOf(st) < 0 || !id) return { ok: false, error: 'st' };
+  var lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    var sh = tab_('Status', ST_HEAD), v = sh.getDataRange().getValues(), now = Date.now(), old = [];
+    for (var r = 1; r < v.length; r++) {
+      if (now - (new Date(v[r][4]).getTime() || 0) > 14 * 86400000) { old.push(r + 1); continue; }
+      if (v[r][0] === id) { var s = shopGet_(v[r][1]); if (!s || s.uid !== uid) return { ok: false, error: 'owner' }; sh.getRange(r + 1, 4, 1, 2).setValues([[st, new Date()]]); }
+    }
+    old.reverse().forEach(function (n) { sh.deleteRow(n); });
+    return { ok: true };
+  } finally { lock.releaseLock(); }
+}
+
+/* ---------- सहायक AI ---------- */
+var AI_PER_DAY = 150;
+var AI_SYS = 'तुम एक भारतीय दुकान के मालिक के समझदार सहायक हो। सिर्फ़ नीचे दिए दुकान के आँकड़ों (JSON) से जवाब दो — कोई रकम या बात अंदाज़े से मत बनाओ; ' +
+  'जो आँकड़ों में नहीं है, साफ़ कहो कि ऐप में यह जानकारी नहीं है। आसान हिंदी (देवनागरी), छोटे वाक्य, ज़रूरत हो तो 3-5 छोटे पॉइंट। रकम ₹ में। ' +
+  'सलाह माँगी जाए तो आँकड़ों के हिसाब से ठोस सलाह दो। "mem" में मालिक की सिखाई बातें हैं — उन्हें मानो।';
+function ai_(uid, b) {
+  var key = props_().getProperty('GEMINI_KEY');
+  if (!key) return { ok: false, error: 'nokey' };
+  var q = str_(b.q, 500).trim(), ctx = str_(b.ctx, 24000);
+  if (!q) return { ok: false, error: 'empty' };
+  if (/\b[6-9]\d{9}\b/.test(ctx)) return { ok: false, error: 'pii' };          // फ़ोन नंबर कभी नहीं
+  if (!rate_('ai_' + uid + '_' + istKey_(Date.now()), AI_PER_DAY, 86400)) return { ok: false, error: 'limit' };
+  var hist = (Array.isArray(b.hist) ? b.hist : []).slice(-6).map(function (h) { return { role: h && h.r === 'a' ? 'model' : 'user', parts: [{ text: str_(h && h.t, 800) }] }; });
+  var body = JSON.stringify({ systemInstruction: { parts: [{ text: AI_SYS }] }, contents: hist.concat([{ role: 'user', parts: [{ text: 'दुकान के आँकड़े:\n' + ctx + '\n\nसवाल: ' + q }] }]), generationConfig: { temperature: 0.3, maxOutputTokens: 700 } });
+  var last = 'ai';
+  for (var i = 0; i < MODELS.length; i++) {
+    var r = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + MODELS[i] + ':generateContent', { method: 'post', contentType: 'application/json', headers: { 'x-goog-api-key': key }, payload: body, muteHttpExceptions: true });
+    var code = r.getResponseCode();
+    if (code === 200) {
+      var j = js_(r.getContentText(), {}), c = (j.candidates || [])[0], txt = '';
+      ((c && c.content && c.content.parts) || []).forEach(function (p) { txt += p.text || ''; });
+      if (txt.trim()) return { ok: true, a: str_(txt.trim(), 3000), model: MODELS[i] };
+    }
+    if (code === 403 || (code === 400 && /API key|API_KEY/i.test(r.getContentText()))) return { ok: false, error: 'key' };
+    last = code === 429 ? 'quota' : 'ai';
+  }
+  return { ok: false, error: last };
 }
 
 /* ================= 🔔 Web Push का गणित (MB Sweets के सर्वर से जस का तस) =================

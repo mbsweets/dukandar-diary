@@ -31,3 +31,21 @@ export function pruneEx(m, today) {
   for (const [k, v] of Object.entries((m && m.ex) || {})) if (k >= cut) ex[k] = v;
   return { ...m, ex };
 }
+
+/** ऑर्डर के लिए दूध: उस दिन की बाकी (न दी) लाइनें × सामान में लिखा दूध (लीटर प्रति यूनिट) */
+export function milkNeed(orders, items, day, itemDay) {
+  const byId = new Map(items.map((i) => [i.id, i])), byName = new Map(items.map((i) => [i.name, i])), rows = new Map(), unk = new Map();
+  let l = 0;
+  for (const o of orders) {
+    if (o.del || o.cancel) continue;
+    for (const it of o.items || []) {
+      if (it.done || itemDay(o, it) !== day || !(Number(it.qty) > 0)) continue;
+      const item = (it.iid && byId.get(it.iid)) || byName.get(it.name);
+      if (!item) continue;
+      if (item.milk === undefined || item.milk === null || item.milk === '') { if (item.mbcat === 'mithai' || item.sweet) unk.set(it.name, ml((unk.get(it.name) || 0) + Number(it.qty))); continue; }
+      const L = ml(Number(it.qty) * Number(item.milk)); if (!(L > 0)) continue;
+      const x = rows.get(it.name) || { name: it.name, unit: it.unit || item.unit, qty: 0, L: 0 }; x.qty = ml(x.qty + Number(it.qty)); x.L = ml(x.L + L); rows.set(it.name, x); l = ml(l + L);
+    }
+  }
+  return { l: Math.round(l * 10) / 10, lines: [...rows.values()].sort((a, b) => b.L - a.L), unk: [...unk.entries()].map(([name, qty]) => ({ name, qty })) };
+}
