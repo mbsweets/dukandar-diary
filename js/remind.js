@@ -5,6 +5,7 @@ import { buckets, nextDay, itemDay, oDue, supBal, catOf, timeTxt } from './order
 import { summary } from './ledger.js';
 import { rowEmpty, collectList } from './dist.js';
 import { festOn } from './days.js';
+import { promiseState, eventsOn, festSoon } from './pro.js';
 
 const PREP_CATS = ['sweets', 'dairy', 'bakery', 'restaurant'];
 /** शुरुआती सेटिंग — दुकानदार "और → सूचनाएँ" में बदल सकता है */
@@ -17,6 +18,7 @@ export const remDefaults = (cat) => ({
   backup: { on: true, t: '21:00', day: 0 },
   stock: { on: true, t: '09:30' },
   status: { on: true, t: '08:00' },
+  promise: { on: true, t: '09:30' }, bday: { on: true, t: '09:00' }, fest: { on: true, t: '10:00' },
   dorder: { on: true, t: '14:00' }, dsend: { on: true, t: '16:00' }, dlv: { on: true, t: '06:30' }, collect: { on: true, t: '19:00' }
 });
 export const remCfg = (set) => { const d = remDefaults(set.cat), r = set.rem || {}; for (const k in d) d[k] = { ...d[k], ...(r[k] || {}) }; return d; };
@@ -89,6 +91,18 @@ export function remindersFor(D, st, now = Date.now()) {
     if (f) add('status', D, cfg.status.t, `आज ${f.hi} — शुभकामना स्टेटस लगाएँ`, 'दुकान के नाम-लोगो वाला पोस्टर एक टैप में तैयार — WhatsApp स्टेटस पर लगाएँ', '#/poster?k=greet');
     else if (k) add('status', D, cfg.status.t, `कल ${k.hi} — आज ही स्टेटस और ऑर्डर की तैयारी`, 'शुभकामना या ऑफ़र पोस्टर लगाएँ — ग्राहक पहले से ऑर्डर देंगे', '#/poster?k=greet');
     else add('status', D, cfg.status.t, 'आज का सुविचार स्टेटस लगाएँ', 'दुकान के नाम-लोगो वाला सुविचार पोस्टर तैयार — WhatsApp स्टेटस पर लगाएँ', '#/poster?k=quote');
+  }
+  if (cfg.promise.on) {
+    const ps = (st.customers || []).filter((c) => !c.del).map((c) => promiseState(c, st.entries || [], D)).filter((p) => p && p.state === 'today');
+    if (ps.length) add('promise', D, cfg.promise.t, `आज ${ps.length} ग्राहकों का पैसा देने का वादा`, `${ps.some((p) => p.amt) ? fmt(ps.reduce((s2, p) => s2 + (p.amt || 0), 0)) + ' — ' : ''}एक टैप में याद दिलाएँ`, '#/promises');
+  }
+  if (cfg.bday.on) {
+    const ev = eventsOn(st.customers || [], D);
+    if (ev.length) add('bday', D, cfg.bday.t, ev.length === 1 ? `आज ${ev[0].c.name} जी का ${ev[0].k === 'bday' ? 'जन्मदिन' : 'सालगिरह'} 🎂` : `आज ${ev.length} ग्राहकों का जन्मदिन/सालगिरह 🎂`, 'शुभकामना पोस्टर और छोटा ऑफ़र भेजें', '#/');
+  }
+  if (cfg.fest.on && st.set.mode === 'full') {
+    const f = festSoon(D, 7).find((x) => [7, 3, 1].includes(Math.round((Date.parse(x.d) - Date.parse(D)) / 86400e3)));
+    if (f) add('fest', D, cfg.fest.t, `${f.hi} ${Math.round((Date.parse(f.d) - Date.parse(D)) / 86400e3)} दिन में 🎆`, 'क्या-कितना बनाना/मँगाना है — तैयारी सूची देखें', '#/fest');
   }
   if (cfg.backup.on && dow === Number(cfg.backup.day)) {
     const last = st.set.lastBackup ? dayKey(st.set.lastBackup) : '';

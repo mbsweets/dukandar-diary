@@ -1,6 +1,6 @@
 // ऑफ़लाइन चलने के लिए ऐप की फ़ाइलें फ़ोन में रखता है। नया वर्शन आने पर CACHE बदलें।
-const CACHE = 'dd-v1.0.1';
-const FILES = ['./', 'index.html', 'css/app.css', 'js/app.js', 'js/store.js', 'js/money.js', 'js/ledger.js', 'js/voice.js', 'js/demo.js', 'js/names.js', 'js/shop.js', 'js/brand.js', 'js/orders.js', 'js/remind.js', 'js/qr.js', 'js/dist.js', 'js/report.js', 'js/cloud.js', 'js/logogen.js', 'js/days.js', 'manifest.webmanifest',
+const CACHE = 'dd-v1.1.0';
+const FILES = ['./', 'index.html', 'css/app.css', 'js/app.js', 'js/store.js', 'js/money.js', 'js/ledger.js', 'js/voice.js', 'js/demo.js', 'js/names.js', 'js/shop.js', 'js/brand.js', 'js/orders.js', 'js/remind.js', 'js/qr.js', 'js/dist.js', 'js/report.js', 'js/cloud.js', 'js/logogen.js', 'js/days.js', 'js/gst.js', 'js/milk.js', 'js/insight.js', 'js/plan.js', 'js/print.js', 'js/pro.js', 'manifest.webmanifest',
   'fonts/Mukta-400.woff', 'fonts/Mukta-600.woff', 'fonts/Mukta-700.woff', 'fonts/Baloo2-700.woff', 'fonts/Baloo2-800.woff', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/logo.svg', 'icons/favicon-48.png', 'icons/apple-touch-icon.png'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())); });
@@ -30,6 +30,12 @@ self.addEventListener('push', (e) => e.waitUntil((async () => {
     await remindCheck();
     if (((await kvGet(db, 'shown')) || []).length !== shown.length) return;
     d = { i: 'dd-' + new Date().toISOString().slice(0, 10), t: 'दुकानदार डायरी', b: 'आपकी याद का समय — देखें', u: '#/notify' };
+  }
+  if (d.o) {   // ऑनलाइन ऑर्डर: हटाने तक रहे, ज़ोर से कंपन, खुले ऐप को तुरंत बताओ
+    await self.registration.showNotification(d.t || 'नया ऑर्डर', { body: d.b || '', tag: 'dd-order', renotify: true, requireInteraction: true, vibrate: [500, 200, 500, 200, 800], icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', data: { url: d.u || '#/inbox' } });
+    const cs = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    cs.forEach((c) => c.postMessage({ type: 'dd-order' }));
+    return;
   }
   const r = plan.find((x) => x.id === d.i), n = r ? { id: r.id, title: r.title, body: r.body, url: r.url } : { id: d.i, title: d.t || 'दुकानदार डायरी', body: d.b || '', url: d.u || '#/notify' };
   await self.registration.showNotification(n.title, { body: n.body, tag: n.id, silent: shown.includes(n.id), icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', data: { url: n.url } });

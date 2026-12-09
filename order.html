@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#7A1F1F">
+<title>ऑनलाइन ऑर्डर</title>
+<link rel="icon" type="image/svg+xml" href="icons/logo.svg">
+<style>
+@font-face{font-family:Mukta;font-weight:400;font-display:swap;src:url(fonts/Mukta-400.woff) format('woff')}
+@font-face{font-family:Mukta;font-weight:700;font-display:swap;src:url(fonts/Mukta-700.woff) format('woff')}
+@font-face{font-family:Baloo;font-weight:800;font-display:swap;src:url(fonts/Baloo2-800.woff) format('woff')}
+:root{--ink:#1D1D1F;--muted:#6B7080;--line:#E6E1D8;--acc:#7A1F1F;--acc2:#5A1419;--gold:#F4C46B;--got:#14633A;--due:#B3261E;--bg:#FBF8F3}
+*{box-sizing:border-box}
+body{margin:0;font:400 17px/1.45 Mukta,system-ui,sans-serif;color:var(--ink);background:var(--bg);padding-bottom:6rem}
+header{background:linear-gradient(160deg,#8E2626,#5A1419);color:#FFF4DC;padding:1.2rem 1rem 1.1rem}
+header h1{font:800 1.6rem/1.15 Baloo,Mukta,sans-serif;margin:0}
+header p{margin:.25rem 0 0;opacity:.9;font-size:.95rem}
+header .row{display:flex;gap:.5rem;margin-top:.7rem;flex-wrap:wrap}
+header a{color:#3A2600;background:var(--gold);text-decoration:none;font-weight:700;border-radius:999px;padding:.35rem .9rem;font-size:.92rem}
+main{max-width:40rem;margin:0 auto;padding:.8rem}
+.note{background:#FFF6DF;border:1px solid #F1DDA8;border-radius:12px;padding:.6rem .8rem;margin-bottom:.7rem;font-size:.95rem}
+.closed{background:#FDECEA;border-color:#F5C2BD;color:var(--due);font-weight:700}
+.search{width:100%;font:inherit;padding:.7rem .9rem;border:1px solid var(--line);border-radius:12px;background:#fff;margin-bottom:.6rem}
+.grp{font-weight:700;color:var(--acc);margin:.9rem 0 .3rem}
+.it{display:flex;align-items:center;gap:.6rem;background:#fff;border:1px solid var(--line);border-radius:14px;padding:.65rem .8rem;margin-bottom:.45rem}
+.it .n{flex:1;min-width:0}.it .n b{display:block;font-weight:700}.it .n span{color:var(--muted);font-size:.9rem}
+.step{display:flex;align-items:center;border:1.5px solid var(--acc);border-radius:10px;overflow:hidden}
+.step button{all:unset;cursor:pointer;width:2.3rem;height:2.3rem;text-align:center;font-size:1.3rem;font-weight:700;color:var(--acc)}
+.step span{min-width:2.6rem;text-align:center;font-weight:700}
+.add{all:unset;cursor:pointer;border:1.5px solid var(--acc);color:var(--acc);font-weight:700;border-radius:10px;padding:.4rem 1rem}
+.bar{position:fixed;left:0;right:0;bottom:0;padding:.7rem .8rem calc(.7rem + env(safe-area-inset-bottom));background:#fff;border-top:1px solid var(--line);box-shadow:0 -6px 20px rgba(0,0,0,.06)}
+.btn{all:unset;box-sizing:border-box;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:.5rem;width:100%;max-width:40rem;margin:0 auto;background:var(--acc);color:#fff;font-weight:700;font-size:1.05rem;border-radius:14px;padding:.85rem 1rem;text-align:center}
+.btn[disabled]{opacity:.45;pointer-events:none}.btn.wa{background:#1F8F4E}.btn.plain{background:#fff;color:var(--acc);border:1.5px solid var(--acc)}
+.card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:.9rem;margin-bottom:.7rem}
+label{display:block;font-weight:700;margin:.7rem 0 .25rem;font-size:.95rem}
+input,textarea,select{width:100%;font:inherit;padding:.65rem .8rem;border:1px solid var(--line);border-radius:10px;background:#fff}
+.seg{display:flex;gap:.4rem}.seg button{all:unset;flex:1;cursor:pointer;text-align:center;border:1.5px solid var(--line);border-radius:10px;padding:.55rem;font-weight:700}
+.seg button.on{border-color:var(--acc);background:#FBEDEA;color:var(--acc)}
+.sum{display:flex;justify-content:space-between;padding:.25rem 0}.sum.t{font-weight:800;font-size:1.15rem;border-top:1px dashed var(--line);margin-top:.3rem;padding-top:.5rem}
+.err{color:var(--due);font-weight:700;margin:.6rem 0 0}
+.ok{text-align:center;padding:2rem 1rem}.ok .big{font:800 2rem Baloo,Mukta,sans-serif;color:var(--got)}
+.muted{color:var(--muted)}.foot{text-align:center;color:var(--muted);font-size:.85rem;margin:1.4rem 0}.foot a{color:var(--acc)}
+.empty{text-align:center;color:var(--muted);padding:2rem 0}
+</style>
+</head>
+<body>
+<header id="hd"><h1>ऑनलाइन ऑर्डर</h1><p>दुकान की सूची आ रही है…</p></header>
+<main id="m"></main>
+<div class="bar" id="bar" hidden></div>
+<script>
+'use strict';
+const SRV = 'https://script.google.com/macros/s/AKfycbyqOfm7ph5E8PsuUwsQpaeDNGtowKWXqBG6Yz8LqyAuHamba3A2sEnJqzYzCgpBECPF/exec';
+const P = new URLSearchParams(location.search), CODE = (P.get('s') || '').toLowerCase();
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const rs = (p) => '₹' + (Math.round(p) / 100).toLocaleString('en-IN', { maximumFractionDigits: 2 });
+const stepOf = (u) => (u === 'kg' || u === 'लीटर' ? 0.5 : u === 'ग्राम' || u === 'ml' ? 100 : 1);
+const qn = (q) => Math.round(q * 1000) / 1000;
+const amt = (it, q) => Math.round((q * it.r) / (it.p || 1));
+const per = (it) => (it.p === 100 ? '100 ' + it.u : it.u || 'पीस');
+let SHOP = null, CART = {}, Q = '', STAGE = 'list', F = {}, BUSY = false, ERR = '', DONE = null;
+try { F = JSON.parse(localStorage.getItem('dd-o-' + CODE) || '{}'); } catch (e) { F = {}; }
+if (P.get('n')) F.name = P.get('n');
+if (P.get('p')) F.phone = P.get('p');
+F.mode = F.mode || 'home'; F.when = F.when || '';
+
+async function load() {
+  if (!/^[a-z0-9]{6}$/.test(CODE)) return fail('यह लिंक अधूरा है — दुकान से दोबारा लिंक माँगें।');
+  try {
+    const r = await (await fetch(SRV + '?a=shop&c=' + CODE)).json();
+    if (!r.ok) return fail('यह दुकान नहीं मिली — दुकान से नया लिंक माँगें।');
+    SHOP = r.shop;
+    if (!SHOP.home) F.mode = 'pick'; else if (!SHOP.pick) F.mode = 'home';
+    if (SHOP.dist) { F.mode = 'home'; F.when = F.when || 'कल सुबह'; }
+    document.title = SHOP.name + ' — ऑनलाइन ऑर्डर';
+    draw();
+  } catch (e) { fail('इंटरनेट नहीं मिला — थोड़ी देर बाद फिर खोलें।'); }
+}
+function fail(t) { $('hd').innerHTML = '<h1>ऑनलाइन ऑर्डर</h1>'; $('m').innerHTML = '<div class="empty">' + esc(t) + '</div>' + foot(); }
+const foot = () => '<p class="foot">अपनी दुकान के लिए मुफ़्त ऐप — <a href="./" target="_blank" rel="noopener">दुकानदार डायरी</a></p>';
+const lines = () => SHOP.items.filter((it) => CART[it.n] > 0).map((it) => ({ it, q: CART[it.n] }));
+const total = () => lines().reduce((s, x) => s + amt(x.it, x.q), 0);
+
+function head() {
+  const s = SHOP;
+  return `<h1>${esc(s.name)}</h1>${s.addr ? `<p>${esc(s.addr)}</p>` : ''}<div class="row">${s.phone ? `<a href="tel:+91${esc(s.phone)}">📞 कॉल करें</a><a href="https://wa.me/91${esc(s.phone)}" target="_blank" rel="noopener">WhatsApp</a>` : ''}</div>`;
+}
+function draw() {
+  $('hd').innerHTML = head();
+  const m = $('m'), bar = $('bar');
+  if (STAGE === 'done') {
+    bar.hidden = true;
+    const msg = `नमस्ते, मैंने ऑनलाइन ऑर्डर भेजा है — नं. ${DONE.no}, कुल ${rs(DONE.total)}। नाम: ${F.name}`;
+    m.innerHTML = `<div class="ok"><div class="big">✓ ऑर्डर भेज दिया</div><p style="font-size:1.1rem">ऑर्डर नं. <b>${esc(DONE.no)}</b> · कुल <b>${rs(DONE.total)}</b></p>
+      <p class="muted">दुकान आपको फ़ोन या WhatsApp पर पुष्टि करेगी।</p>
+      ${SHOP.phone ? `<a class="btn wa" href="https://wa.me/91${esc(SHOP.phone)}?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener" style="margin-top:1rem">WhatsApp पर दुकान को बताएँ</a>` : ''}
+      <button class="btn plain" style="margin-top:.6rem" onclick="CART={};STAGE='list';draw()">और ऑर्डर करें</button></div>` + foot();
+    return;
+  }
+  if (STAGE === 'list') {
+    const q = Q.trim().toLowerCase(), list = SHOP.items.filter((it) => !q || it.n.toLowerCase().includes(q));
+    let g = null, html = '';
+    for (const it of list) {
+      if (it.g && it.g !== g) { g = it.g; html += `<div class="grp">${esc(g)}</div>`; }
+      const c = CART[it.n] || 0;
+      html += `<div class="it"><div class="n"><b>${esc(it.n)}</b><span>${rs(it.r)} / ${esc(per(it))}</span></div>${c > 0
+        ? `<div class="step"><button data-d="-1" data-n="${esc(it.n)}" aria-label="कम करें">−</button><span>${qn(c)}${it.u && it.u !== 'पीस' ? ' ' + esc(it.u) : ''}</span><button data-d="1" data-n="${esc(it.n)}" aria-label="बढ़ाएँ">+</button></div>`
+        : `<button class="add" data-d="1" data-n="${esc(it.n)}" ${SHOP.open ? '' : 'disabled'}>जोड़ें</button>`}</div>`;
+    }
+    m.innerHTML = (SHOP.open ? '' : '<div class="note closed">अभी दुकान ऑनलाइन ऑर्डर नहीं ले रही — बाद में आएँ या कॉल करें।</div>')
+      + (SHOP.note ? `<div class="note">${esc(SHOP.note)}</div>` : '')
+      + `<input class="search" id="q" placeholder="सामान खोजें" value="${esc(Q)}" autocomplete="off">`
+      + (html || '<div class="empty">कोई सामान नहीं मिला</div>') + foot();
+    const n = lines().length, t = total();
+    bar.hidden = !n;
+    bar.innerHTML = `<button class="btn" onclick="STAGE='form';ERR='';draw();scrollTo(0,0)">${n} सामान · ${rs(t)} — आगे बढ़ें →</button>`;
+    const qi = $('q'); qi.oninput = () => { Q = qi.value; const pos = qi.selectionStart; draw(); const x = $('q'); x.focus(); x.setSelectionRange(pos, pos); };
+    return;
+  }
+  // फ़ॉर्म
+  const ls = lines(), t = total(), d = !!SHOP.dist;
+  const whens = d ? ['कल सुबह', 'आज ही', 'परसों सुबह'] : ['जल्दी से जल्दी', 'आज शाम', 'कल सुबह', 'कल शाम'];
+  m.innerHTML = `<div class="card">${ls.map((x) => `<div class="sum"><span>${esc(x.it.n)} × ${qn(x.q)}${x.it.u && x.it.u !== 'पीस' ? ' ' + esc(x.it.u) : ''}</span><b>${rs(amt(x.it, x.q))}</b></div>`).join('')}
+    <div class="sum t"><span>कुल</span><span>${rs(t)}</span></div>${SHOP.min && t < SHOP.min ? `<p class="err">कम से कम ${rs(SHOP.min)} का ऑर्डर लें</p>` : ''}
+    <button class="btn plain" style="margin-top:.6rem" onclick="STAGE='list';draw()">← सामान बदलें</button></div>
+  <div class="card">
+    <label for="fn">${d ? 'दुकान का नाम' : 'आपका नाम'} *</label><input id="fn" maxlength="40" value="${esc(F.name || '')}" autocomplete="name">
+    <label for="fp">मोबाइल नंबर *</label><input id="fp" inputmode="tel" maxlength="14" value="${esc(F.phone || '')}" autocomplete="tel">
+    ${!d && SHOP.home && SHOP.pick ? `<label>कैसे लेंगे?</label><div class="seg"><button class="${F.mode === 'home' ? 'on' : ''}" data-mode="home">🛵 घर पर दें</button><button class="${F.mode === 'pick' ? 'on' : ''}" data-mode="pick">🏪 दुकान से ले जाऊँगा</button></div>` : ''}
+    ${F.mode === 'home' ? `<label for="fa">${d ? 'दुकान का पता / रूट' : 'घर का पता'} ${d ? '' : '*'}</label><textarea id="fa" rows="2" maxlength="140" autocomplete="street-address">${esc(F.addr || '')}</textarea>` : ''}
+    <label for="fw">कब चाहिए?</label><select id="fw">${whens.map((w) => `<option ${F.when === w ? 'selected' : ''}>${w}</option>`).join('')}</select>
+    <label for="fo">कुछ और (ज़रूरी नहीं)</label><input id="fo" maxlength="140" value="${esc(F.note || '')}" placeholder="${d ? 'जैसे: खाली कैरेट वापस ले जाना' : 'जैसे: कम मीठा, 5 बजे के बाद'}">
+    ${ERR ? `<p class="err">${esc(ERR)}</p>` : ''}</div>` + foot();
+  bar.hidden = false;
+  bar.innerHTML = `<button class="btn" id="send" ${BUSY || !SHOP.open || (SHOP.min && t < SHOP.min) ? 'disabled' : ''}>${BUSY ? 'भेज रहे हैं…' : 'ऑर्डर भेजें · ' + rs(t)}</button>`;
+  $('send').onclick = send;
+  m.querySelectorAll('[data-mode]').forEach((b) => (b.onclick = () => { keep(); F.mode = b.dataset.mode; draw(); }));
+}
+function keep() {
+  const v = (id) => ($(id) ? $(id).value.trim() : undefined);
+  ['name:fn', 'phone:fp', 'addr:fa', 'when:fw', 'note:fo'].forEach((x) => { const [k, id] = x.split(':'), val = v(id); if (val !== undefined) F[k] = val; });
+}
+async function send() {
+  keep(); ERR = '';
+  const phone = (F.phone || '').replace(/\D/g, '').slice(-10);
+  if (!F.name) ERR = 'नाम लिखें';
+  else if (!/^[6-9]\d{9}$/.test(phone)) ERR = 'सही 10 अंक का मोबाइल नंबर लिखें';
+  else if (F.mode === 'home' && !F.addr && !SHOP.dist) ERR = 'घर का पता लिखें';
+  if (ERR) return draw();
+  BUSY = true; draw();
+  try {
+    const o = { name: F.name, phone, mode: F.mode, addr: F.mode === 'home' ? (F.addr || 'दुकान पर') : '', when: F.when, note: F.note || '', lines: lines().map((x) => ({ n: x.it.n, q: x.q })) };
+    const r = await (await fetch(SRV, { method: 'POST', body: JSON.stringify({ action: 'order', code: CODE, o }) })).json();
+    if (r.ok) {
+      DONE = r; STAGE = 'done'; CART = {};
+      try { localStorage.setItem('dd-o-' + CODE, JSON.stringify({ name: F.name, phone, addr: F.addr || '', mode: F.mode })); } catch (e) { /* कुछ नहीं */ }
+    } else ERR = ({ closed: 'दुकान अभी ऑर्डर नहीं ले रही', phone: 'सही मोबाइल नंबर लिखें', name: 'नाम लिखें', addr: 'पता लिखें', empty: 'सूची में से सामान चुनें', min: 'कम से कम ' + rs(r.min || 0) + ' का ऑर्डर लें', busy: 'बहुत ज़्यादा ऑर्डर — थोड़ी देर बाद या दुकान को कॉल करें', shop: 'दुकान नहीं मिली' })[r.error] || 'ऑर्डर नहीं गया — फिर कोशिश करें';
+  } catch (e) { ERR = 'इंटरनेट नहीं मिला — फिर कोशिश करें'; }
+  BUSY = false; draw(); scrollTo(0, 0);
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-d][data-n]'); if (!b || !SHOP) return;
+  const it = SHOP.items.find((x) => x.n === b.dataset.n); if (!it) return;
+  const st = stepOf(it.u), c = (CART[it.n] || 0) + Number(b.dataset.d) * st;
+  CART[it.n] = c > 0 ? qn(c) : 0; draw();
+});
+load();
+</script>
+</body>
+</html>

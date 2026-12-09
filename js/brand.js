@@ -156,7 +156,7 @@ function drawHead(ctx, T, o, logo, L) {
   const inset = card ? 28 : 0, lx = P + inset, tx = logo ? lx + 182 : lx, tw = W - tx - P - inset;
   font(ctx, 700, 50, true); const nameL = wrap(ctx, o.shop.name, tw);
   font(ctx, 400, 29); const addrL = o.shop.addr ? wrap(ctx, o.shop.addr, tw) : [];
-  const blockH = nameL.length * 58 + addrL.length * 40 + (o.shop.phone ? 40 : 0) + (o.shop.fssai ? 38 : 0);
+  const blockH = nameL.length * 58 + addrL.length * 40 + (o.shop.phone ? 40 : 0) + (o.shop.fssai ? 38 : 0) + (o.shop.gstin ? 38 : 0);
   const hh = Math.max(logo ? 230 : 0, blockH + 80);
   if (plain) { ctx.fillStyle = '#111111'; ctx.fillRect(P, hh - 6, W - 2 * P, 5); }
   else if (card) {
@@ -176,7 +176,8 @@ function drawHead(ctx, T, o, logo, L) {
   y -= 14; font(ctx, 400, 29);
   addrL.forEach((l) => { text(ctx, l, tx, y, 'left', T.headText); y += 40; });
   if (o.shop.phone) { text(ctx, L('फ़ोन: ', 'Phone: ') + o.shop.phone, tx, y, 'left', T.headText); y += 38; }
-  if (o.shop.fssai) { font(ctx, 400, 26); text(ctx, 'FSSAI: ' + o.shop.fssai, tx, y, 'left', T.headText); }
+  if (o.shop.fssai) { font(ctx, 400, 26); text(ctx, 'FSSAI: ' + o.shop.fssai, tx, y, 'left', T.headText); y += 36; }
+  if (o.shop.gstin) { font(ctx, 600, 26); text(ctx, 'GSTIN: ' + o.shop.gstin, tx, y, 'left', T.headText); }
   return hh + (T.stripe ? 10 : 0) + 34;
 
 }
@@ -193,7 +194,7 @@ export async function billImage(o) {
   const [, logo, sign] = await Promise.all([fontsReady(), loadImg(o.logo), loadImg(o.sign)]);
   const mc = document.createElement('canvas').getContext('2d'), nameW = QX - 190 - P;
   font(mc, 600, 32);
-  const est = 1700 + (o.qr ? 340 : 0) + (b.disc ? 110 : 0) + b.lines.reduce((h, l, i) => h + 110 + (l.sub ? 36 : 0) + (wrap(mc, `${i + 1}. ${l.name}`, nameW).length - 1) * 42, 0) + (sign ? 200 : 0);
+  const est = 1700 + (o.qr ? 340 : 0) + (b.disc ? 110 : 0) + (b.gst ? 60 + b.gst.rows.length * 46 : 0) + b.lines.reduce((h, l, i) => h + 110 + (l.sub ? 36 : 0) + (wrap(mc, `${i + 1}. ${l.name}`, nameW).length - 1) * 42, 0) + (sign ? 200 : 0);
   const H = Math.min(15000, est);
   const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
   const ctx = cv.getContext('2d'); ctx.textBaseline = 'alphabetic';
@@ -203,7 +204,7 @@ export async function billImage(o) {
   const plain = T.style === 'plain';
 
   // बिल नं., तारीख़
-  font(ctx, 700, 48, true); text(ctx, o.title || (o.sample ? L('बिल (नमूना)', 'Bill (sample)') : L('बिल', 'Bill')), P, y + 50, 'left', T.acc);
+  font(ctx, 700, 48, true); text(ctx, o.title || (o.sample ? L('बिल (नमूना)', 'Bill (sample)') : b.gst ? L('कर बिल', 'Tax invoice') : L('बिल', 'Bill')), P, y + 50, 'left', T.acc);
   font(ctx, 700, 30); text(ctx, (o.noLabel || L('बिल नं. ', 'Bill no. ')) + b.no, W - P, y + 32, 'right', T.ink);
   font(ctx, 400, 26); text(ctx, fmtDate(b.at), W - P, y + 68, 'right', T.muted);
   y += 96;
@@ -243,6 +244,11 @@ export async function billImage(o) {
   font(ctx, 600, 26); text(ctx, `${b.lines.length} ${L('सामान', 'items')}`, P, y + 34, 'left', T.muted);
   font(ctx, 700, 38, true); text(ctx, L('कुल', 'Total'), bx, y + 36, 'left', T.ink);
   font(ctx, 800, 46, true); text(ctx, fmt(b.total), W - P, y + 38, 'right', T.ink); y += 66;
+  if (b.gst) {
+    font(ctx, 600, 25);
+    for (const r of b.gst.rows) { const c = Math.floor(r.tax / 2); text(ctx, `GST ${r.g}% · ${L('कर योग्य', 'Taxable')} ${fmt(r.taxable)} · CGST ${fmt(c)} · SGST ${fmt(r.tax - c)}`, W - P, y + 28, 'right', T.muted); y += 44; }
+    if (b.gst.incl) { text(ctx, L('(दाम में GST शामिल है)', '(prices include GST)'), W - P, y + 26, 'right', T.muted); y += 40; }
+  }
   if (Number.isFinite(o.paid)) {
     font(ctx, 600, 31); text(ctx, L('जमा', 'Paid'), bx, y + 32, 'left', T.ink); text(ctx, fmt(o.paid), W - P, y + 32, 'right', '#2F6F4E'); y += 58;
     if (o.khata) { text(ctx, L('उधार खाते में', 'Added to credit'), bx, y + 32, 'left', T.ink); text(ctx, fmt(o.khata), W - P, y + 32, 'right', '#A6332E'); y += 58; }

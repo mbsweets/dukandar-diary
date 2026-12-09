@@ -148,3 +148,29 @@ label.lbl{font-size:.9rem;font-weight:700;color:#3D4352;display:block;margin-bot
 .icon-chip{padding:.15rem .35rem;min-height:2.6rem}
 .icon-chip canvas{width:2rem;height:2rem;display:block}
 .icon-chip.on{background:#EEF3FA;border-color:var(--ink)}
+
+/* v1.1: टेबल, PIN, नया ऑर्डर (पूरी स्क्रीन) */
+.seg a{min-height:2.6rem;border-radius:11px;font-weight:700;color:#3D4352;display:flex;align-items:center;justify-content:center}
+.seg a.on{background:var(--ink);color:#fff!important}
+.tbl-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.45rem;margin-top:.5rem}
+.tbl{border:1.5px solid var(--line,#E6E1D8);border-radius:12px;padding:.45rem .2rem;text-align:center;display:flex;flex-direction:column;gap:.1rem;background:#fff;font:inherit;cursor:pointer}
+.tbl b{font-size:1.2rem}.tbl span{font-size:.78rem;color:#6B7080}
+.tbl.on{border-color:#B26A00;background:#FFF4DC}.tbl.on span{color:#7A4B00;font-weight:700}
+.pin-dots{display:flex;gap:.9rem;justify-content:center}.pin-dots span{width:1rem;height:1rem;border-radius:50%;border:2px solid #1C3D6E}.pin-dots span.on{background:#1C3D6E}
+.pin-pad{display:grid;grid-template-columns:repeat(3,4.6rem);gap:.7rem;justify-content:center}
+.pin-pad button{height:4.6rem;border-radius:50%;background:#fff;border:1px solid #E6E1D8;font:700 1.7rem Mukta,sans-serif;box-shadow:0 2px 6px rgba(0,0,0,.05);cursor:pointer;color:#1D1D1F}
+.pin-pad button:active{background:#F1ECE2}
+#oa .oa{position:fixed;inset:0;z-index:300;background:linear-gradient(165deg,#0F7A43,#0A4F2C);color:#fff;overflow:auto;display:flex;justify-content:center;padding:calc(1rem + env(safe-area-inset-top)) 1rem 1.5rem}
+.oa-in{width:100%;max-width:30rem;display:flex;flex-direction:column;gap:.7rem;text-align:center}
+.oa-bell{font-size:4rem;animation:oa-ring 1s ease-in-out infinite;transform-origin:50% 10%}
+@keyframes oa-ring{0%,100%{transform:rotate(0)}20%{transform:rotate(18deg)}40%{transform:rotate(-16deg)}60%{transform:rotate(10deg)}80%{transform:rotate(-6deg)}}
+.oa-h{font:800 1.7rem/1.15 Baloo,Mukta,sans-serif}.oa-h span{font-size:1rem;opacity:.85}
+.oa-amt{font:800 3rem/1 Baloo,Mukta,sans-serif;color:#FFE08A}
+.oa-who{font-size:1.15rem}.oa-note{background:rgba(255,255,255,.12);border-radius:12px;padding:.5rem .7rem;text-align:left}
+.oa-lines{background:#fff;color:#1D1D1F;border-radius:14px;padding:.6rem .8rem;text-align:left;display:flex;flex-direction:column;gap:.25rem}
+.oa-lines div{display:flex;justify-content:space-between;gap:.6rem}
+.btn.oa-ok{background:#FFE08A;color:#3A2600;border-color:#FFE08A;font-size:1.3rem;min-height:3.6rem}
+.btn.oa-no{background:rgba(255,255,255,.14);color:#fff;border-color:rgba(255,255,255,.4)}
+.oa-call{color:#fff;font-weight:700}
+.oa-mini{position:fixed;left:.6rem;right:.6rem;top:calc(.6rem + env(safe-area-inset-top));z-index:300;background:#0F7A43;color:#fff;font:700 1rem Mukta,sans-serif;border:0;border-radius:14px;padding:.8rem 1rem;box-shadow:0 8px 24px rgba(0,0,0,.25);cursor:pointer}
+@media (prefers-reduced-motion:reduce){.oa-bell{animation:none}}

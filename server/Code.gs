@@ -1,12 +1,15 @@
 /* ================= दुकानदार डायरी — सर्वर (Google Apps Script) =================
    1) ऐप बंद हो तब भी तय समय पर घंटी (Web Push — MB Sweets वाला आज़माया हुआ कोड)
    2) कॉपी/रजिस्टर की फ़ोटो से खाता (Gemini AI)
+   3) ऑनलाइन दुकान: ग्राहक लिंक से ऑर्डर दे → दुकानदार के फ़ोन पर घंटी (30 मिनट तक हर 5 मिनट, जब तक ऐप ऑर्डर न ले ले)
    सुरक्षा:
    - हर अनुरोध Firebase लॉगिन टोकन से जाँचा जाता है (बिना लॉगिन कुछ नहीं)
-   - सर्वर पर किसी ग्राहक का नाम, रकम, फ़ोन या पता सेव नहीं होता — सिर्फ़ याद का समय (id + समय)
+   - याद के लिए सर्वर पर सिर्फ़ id + समय रहता है
+   - ऑनलाइन ऑर्डर सिर्फ़ तब तक रहता है जब तक दुकान का ऐप उसे ले न ले (फिर मिट जाता है; 7 दिन से पुराना अपने-आप मिटता है)
+   - घंटी में ग्राहक का नाम, फ़ोन या पता कभी नहीं जाता
    - Gemini की चाबी सिर्फ़ Script properties (GEMINI_KEY) में — कोड या ऐप में कभी नहीं
    पहली बार: setup() चलाएँ → Deploy → Web app (Execute as: Me, Who has access: Anyone) */
-var VERSION = 1;
+var VERSION = 2;
 var FB_API_KEY = 'AIzaSyC_wUadj-Zoapie-XoPVnnnTghjJZGB60I';   // Firebase की सार्वजनिक web key (गुप्त नहीं)
 var APP_URL = 'https://mbsweets.github.io/dukandar-diary/';
 var MODELS = ['gemini-flash-latest', 'gemini-flash-lite-latest', 'gemini-2.5-flash'];
@@ -64,12 +67,20 @@ function uid_(tok) {
 }
 
 /* ---------- ऐप से ---------- */
-function doGet() { return out_({ ok: true, v: VERSION, vapid: wpVapid_().pub, ai: !!props_().getProperty('GEMINI_KEY') }); }
+function doGet(e) {
+  var p = (e && e.parameter) || {};
+  if (p.a === 'shop') {                       // ग्राहक का ऑर्डर पेज: दुकान की सूची (बिना लॉगिन)
+    var s = shopGet_(p.c);
+    return out_(s ? { ok: true, shop: s.data } : { ok: false, error: 'shop' });
+  }
+  return out_({ ok: true, v: VERSION, vapid: wpVapid_().pub, ai: !!props_().getProperty('GEMINI_KEY') });
+}
 function doPost(e) {
   var b = js_(e && e.postData && e.postData.contents, null);
   if (!b) return out_({ ok: false, error: 'json' });
   try {
     if (b.action === 'ping') return doGet();
+    if (b.action === 'order') return out_(order_(b));            // ग्राहक (बिना लॉगिन)
     var uid = uid_(b.tok);
     if (!uid) return out_({ ok: false, error: 'login' });
     if (!rate_('rq_' + uid, 120, 600)) return out_({ ok: false, error: 'busy' });
@@ -77,6 +88,9 @@ function doPost(e) {
     if (b.action === 'plan') return out_(plan_(uid, b));
     if (b.action === 'unsub') return out_(unsub_(uid, b));
     if (b.action === 'scan') return out_(scan_(uid, b));
+    if (b.action === 'shop') return out_(shopSave_(uid, b));
+    if (b.action === 'inbox') return out_({ ok: true, list: inbox_(uid) });
+    if (b.action === 'ack') return out_(ack_(uid, b.ids));
     return out_({ ok: false, error: 'action' });
   } catch (err) {
     return out_({ ok: false, error: 'server', detail: str_(err && err.message || err, 200) });
@@ -156,6 +170,7 @@ function tick() {
       if (gone) dead.push(r + 1); else sh.getRange(r + 1, 8).setValue(JSON.stringify(sent.slice(-60)));
     }
     dead.reverse().forEach(function (n) { sh.deleteRow(n); });
+    orderRepeat_(now);
   } finally { lock.releaseLock(); }
 }
 
@@ -216,6 +231,124 @@ function scan_(uid, b) {
     last = code === 429 ? 'quota' : 'ai';
   }
   return { ok: false, error: last };
+}
+
+/* ---------- ऑनलाइन दुकान ---------- */
+var SHOP_HEAD = ['code', 'uid', 'data', 'updated'];
+var ORD_HEAD = ['id', 'code', 'uid', 'data', 'created', 'pushes', 'last'];
+function tab_(name, head) {
+  var ss = SpreadsheetApp.getActiveSpreadsheet(), sh = ss.getSheetByName(name);
+  if (!sh) { sh = ss.insertSheet(name); sh.appendRow(head); sh.setFrozenRows(1); }
+  return sh;
+}
+function shopRow_(code) {
+  var sh = tab_('Shops', SHOP_HEAD), v = sh.getDataRange().getValues();
+  for (var r = 1; r < v.length; r++) if (v[r][0] === code) return { n: r + 1, row: v[r], sh: sh };
+  return { n: 0, row: null, sh: sh };
+}
+function newCode_() { var a = 'abcdefghjkmnpqrstuvwxyz23456789', s = ''; for (var i = 0; i < 6; i++) s += a.charAt(Math.floor(Math.random() * a.length)); return s; }
+function cleanShop_(d) {
+  d = d || {};
+  var items = (Array.isArray(d.items) ? d.items : []).slice(0, 400).map(function (x) {
+    return { n: str_(x && x.n, 40), r: Math.max(0, Math.round(Number(x && x.r) || 0)), u: str_(x && x.u, 8), p: Number(x && x.p) > 0 ? Number(x.p) : 1, g: str_(x && x.g, 30) };
+  }).filter(function (x) { return x.n && x.r > 0; });
+  return { name: str_(d.name, 60), phone: (String(d.phone || '').replace(/\D/g, '').match(/\d{10}$/) || [''])[0], addr: str_(d.addr, 90), note: str_(d.note, 140),
+    open: d.open !== false, dist: !!d.dist, home: d.home !== false, pick: d.pick !== false, min: Math.max(0, Math.round(Number(d.min) || 0)),
+    vpa: /^[\w.\-]{2,}@[a-zA-Z]{2,}$/.test(String(d.vpa || '')) ? String(d.vpa) : '', items: items };
+}
+function shopSave_(uid, b) {
+  var data = cleanShop_(b.data), lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    var code = /^[a-z0-9]{6}$/.test(String(b.code || '')) ? String(b.code) : '', f = code ? shopRow_(code) : null;
+    if (f && f.row && f.row[1] !== uid) return { ok: false, error: 'code' };
+    if (!f || !f.row) { do { code = newCode_(); f = shopRow_(code); } while (f.row); f.sh.appendRow([code, uid, JSON.stringify(data), new Date()]); }
+    else f.sh.getRange(f.n, 3, 1, 2).setValues([[JSON.stringify(data), new Date()]]);
+    CacheService.getScriptCache().remove('shop_' + code);
+    return { ok: true, code: code };
+  } finally { lock.releaseLock(); }
+}
+function shopGet_(code) {
+  code = String(code || '');
+  if (!/^[a-z0-9]{6}$/.test(code)) return null;
+  var c = CacheService.getScriptCache(), hit = c.get('shop_' + code);
+  if (hit) return js_(hit, null);
+  var f = shopRow_(code);
+  if (!f.row) return null;
+  var o = { uid: f.row[1], data: js_(f.row[2], {}) };
+  try { c.put('shop_' + code, JSON.stringify(o), 600); } catch (e) { /* बड़ी सूची — कैश नहीं */ }
+  return o;
+}
+function ordMsg_(d) {
+  return { i: 'ord:' + d.id, t: '🔔 नया ऑर्डर — ₹' + Math.round(d.total / 100), b: d.lines.length + ' सामान · ' + (d.mode === 'home' ? 'घर पर देना है' : 'दुकान से ले जाएँगे') + ' · ऐप खोलकर मंज़ूर करें', u: '#/inbox', o: 1 };
+}
+function order_(b) {
+  var s = shopGet_(b.code);
+  if (!s) return { ok: false, error: 'shop' };
+  var d = s.data, o = b.o || {};
+  if (!d.open) return { ok: false, error: 'closed' };
+  var phone = (String(o.phone || '').replace(/\D/g, '').match(/[6-9]\d{9}$/) || [''])[0];
+  if (!phone) return { ok: false, error: 'phone' };
+  var name = str_(o.name, 40).trim();
+  if (!name) return { ok: false, error: 'name' };
+  var mode = o.mode === 'home' && d.home ? 'home' : (d.pick ? 'pick' : 'home');
+  var addr = mode === 'home' ? str_(o.addr, 140).trim() : '';
+  if (mode === 'home' && !addr) return { ok: false, error: 'addr' };
+  var by = {}; (d.items || []).forEach(function (x) { by[x.n] = x; });
+  var lines = [], total = 0;
+  (Array.isArray(o.lines) ? o.lines : []).slice(0, 60).forEach(function (l) {
+    var it = by[str_(l && l.n, 40)], q = Math.round(Number(l && l.q) * 1000) / 1000;
+    if (it && q > 0 && q <= 1000) { var amt = Math.round(q * it.r / (it.p || 1)); lines.push({ n: it.n, q: q, u: it.u, r: it.r, p: it.p, a: amt }); total += amt; }
+  });
+  if (!lines.length) return { ok: false, error: 'empty' };
+  if (d.min && total < d.min) return { ok: false, error: 'min', min: d.min };
+  if (!rate_('op_' + phone, 5, 3600) || !rate_('os_' + b.code, 80, 3600)) return { ok: false, error: 'busy' };
+  var id = Utilities.getUuid().replace(/-/g, '').slice(0, 10);
+  var data = { id: id, at: Date.now(), name: name, phone: phone, mode: mode, addr: addr, when: str_(o.when, 40), note: str_(o.note, 140), lines: lines, total: total };
+  var lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try { tab_('Orders', ORD_HEAD).appendRow([id, b.code, s.uid, JSON.stringify(data), new Date(), 1, Date.now()]); }
+  finally { lock.releaseLock(); }
+  pushUid_(s.uid, ordMsg_(data));
+  return { ok: true, no: id.slice(0, 4).toUpperCase(), total: total };
+}
+function pushUid_(uid, data) {
+  var sh = sheet_(), v = sh.getDataRange().getValues(), dead = [], n = 0;
+  for (var r = 1; r < v.length; r++) {
+    if (v[r][0] !== uid || !v[r][1]) continue;
+    var res = pushOne_({ e: v[r][1], p: v[r][2], a: v[r][3] }, data);
+    if (res.code === 404 || res.code === 410) dead.push(r + 1); else n++;
+  }
+  dead.reverse().forEach(function (x) { sh.deleteRow(x); });
+  return n;
+}
+function inbox_(uid) {
+  var v = tab_('Orders', ORD_HEAD).getDataRange().getValues(), out = [];
+  for (var r = 1; r < v.length; r++) if (v[r][2] === uid) { var d = js_(v[r][3], null); if (d) out.push(d); }
+  return out;
+}
+function ack_(uid, ids) {
+  ids = (Array.isArray(ids) ? ids : []).map(function (x) { return String(x); });
+  var lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    var sh = tab_('Orders', ORD_HEAD), v = sh.getDataRange().getValues(), n = 0;
+    for (var r = v.length - 1; r >= 1; r--) if (v[r][2] === uid && ids.indexOf(String(v[r][0])) >= 0) { sh.deleteRow(r + 1); n++; }
+    return { ok: true, n: n };
+  } finally { lock.releaseLock(); }
+}
+/* जो ऑर्डर ऐप ने अभी तक नहीं लिया — 30 मिनट तक हर 5 मिनट घंटी; 7 दिन पुराना मिटाओ */
+function orderRepeat_(now) {
+  var sh = tab_('Orders', ORD_HEAD), v = sh.getDataRange().getValues(), old = [];
+  for (var r = 1; r < v.length; r++) {
+    var made = new Date(v[r][4]).getTime() || 0, pushes = Number(v[r][5]) || 0, last = Number(v[r][6]) || 0;
+    if (now - made > 7 * 86400000) { old.push(r + 1); continue; }
+    if (pushes >= 7 || now - last < 270000) continue;
+    var d = js_(v[r][3], null);
+    if (d) pushUid_(v[r][2], ordMsg_(d));
+    sh.getRange(r + 1, 6, 1, 2).setValues([[pushes + 1, now]]);
+  }
+  old.reverse().forEach(function (n) { sh.deleteRow(n); });
 }
 
 /* ================= 🔔 Web Push का गणित (MB Sweets के सर्वर से जस का तस) =================

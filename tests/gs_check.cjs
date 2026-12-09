@@ -1,14 +1,15 @@
 // Apps Script को नकली चीज़ों से चलाकर tick/plan/scan की जाँच
 const fs = require('fs'), vm = require('vm'), crypto = require('crypto');
-const props = {}, cache = {}, rows = [], fetched = [];
-const sheet = { appendRow: (r) => rows.push(r.slice()), setFrozenRows() {}, getDataRange: () => ({ getValues: () => rows.map((r) => r.slice()) }),
-  getRange: (n, c, h, w) => ({ setValue: (v) => { rows[n - 1][c - 1] = v; }, setValues: (vs) => { vs[0].forEach((v, i) => { rows[n - 1][c - 1 + i] = v; }); } }), deleteRow: (n) => rows.splice(n - 1, 1) };
+const props = {}, cache = {}, fetched = [], books = {};
+const mk = (name) => { const rows = []; books[name] = rows; return { rows, appendRow: (r) => rows.push(r.slice()), setFrozenRows() {}, getDataRange: () => ({ getValues: () => rows.map((r) => r.slice()) }),
+  getRange: (n, c, h, w) => ({ setValue: (v) => { rows[n - 1][c - 1] = v; }, setValues: (vs) => { vs[0].forEach((v, i) => { rows[n - 1][c - 1 + i] = v; }); } }), deleteRow: (n) => rows.splice(n - 1, 1) }; };
+const sheets = {}; const rows = []; books.Push = rows;
 const toS8 = (b) => Array.from(b, (x) => (x > 127 ? x - 256 : x));
 const ctx = {
   PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => props[k] || null, setProperty: (k, v) => { props[k] = v; }, deleteProperty: (k) => { delete props[k]; } }) },
-  CacheService: { getScriptCache: () => ({ get: (k) => cache[k] || null, put: (k, v) => { cache[k] = v; } }) },
+  CacheService: { getScriptCache: () => ({ get: (k) => cache[k] || null, put: (k, v) => { cache[k] = v; }, remove: (k) => { delete cache[k]; } }) },
   LockService: { getScriptLock: () => ({ waitLock() {}, tryLock: () => true, releaseLock() {} }) },
-  SpreadsheetApp: { getActiveSpreadsheet: () => ({ getSheetByName: () => (rows.length ? sheet : null), insertSheet: () => sheet }) },
+  SpreadsheetApp: { getActiveSpreadsheet: () => ({ getSheetByName: (n) => sheets[n] || null, insertSheet: (n) => { sheets[n] = mk(n); if (n === 'Push') { sheets[n].rows.length = 0; books.Push = sheets[n].rows; } return sheets[n]; } }) },
   ContentService: { createTextOutput: (s) => ({ setMimeType: () => ({ s }) }), MimeType: { JSON: 1 } },
   Utilities: {
     DigestAlgorithm: { SHA_256: 1 },
@@ -37,8 +38,8 @@ const post = (b) => JSON.parse(ctx.doPost({ postData: { contents: JSON.stringify
 check(post({ action: 'sub', tok: 'short', sub }).error === 'login', 'बिना लॉगिन टोकन मना');
 check(post({ action: 'sub', tok, sub: { ...sub, endpoint: 'https://evil.com/x' } }).error === 'endpoint', 'अनजान push पता मना');
 check(post({ action: 'sub', tok, sub, plan: [['galla:' + ist(now), now - 60000], ['orders:x', now + 3600e3], ['old:y', now - 3 * 3600e3]], upto: ist(now + 86400e3), daily: [['galla', '20:40'], ['bad', '10:00']] }).ok, 'फ़ोन जुड़ा');
-check(rows.length === 2 && rows[1][0] === 'U1' && !/रमेश|₹/.test(rows[1].join('|')), 'शीट में सिर्फ़ uid/समय — कोई नाम/रकम नहीं');
-check(JSON.parse(rows[1][6]).length === 1, 'गलत रोज़ वाली याद हटाई');
+const rows2 = books.Push; check(rows2.length === 2 && rows2[1][0] === 'U1' && !/रमेश|₹/.test(rows2[1].join('|')), 'शीट में सिर्फ़ uid/समय — कोई नाम/रकम नहीं');
+check(JSON.parse(books.Push[1][6]).length === 1, 'गलत रोज़ वाली याद हटाई');
 ctx.tick();
 const pushes = fetched.filter((f) => /fcm/.test(f.url));
 check(pushes.length === 1, 'समय हुई याद की एक घंटी (पुरानी/आगे वाली नहीं): ' + pushes.length);
@@ -55,7 +56,7 @@ try {
 } catch (e) { check(false, 'decrypt: ' + e.message); }
 ctx.tick(); check(fetched.filter((f) => /fcm/.test(f.url)).length === 1, 'दोबारा नहीं बजी');
 // ऐप कई दिन न खुले: plan पुराना → रोज़ वाली याद
-rows[1][5] = '2020-01-01'; rows[1][4] = '[]'; rows[1][6] = JSON.stringify([['status', new Date(now + 330 * 60000 - 120000).toISOString().slice(11, 16)]]);
+books.Push[1][5] = '2020-01-01'; books.Push[1][4] = '[]'; books.Push[1][6] = JSON.stringify([['status', new Date(now + 330 * 60000 - 120000).toISOString().slice(11, 16)]]);
 ctx.tick(); check(fetched.filter((f) => /fcm/.test(f.url)).length === 2, 'ऐप न खुले तो भी रोज़ का स्टेटस याद');
 props.GEMINI_KEY = 'test-key';
 const sc = post({ action: 'scan', tok, img: 'A'.repeat(5000), mime: 'image/jpeg' });
@@ -65,4 +66,40 @@ const gem = fetched.find((f) => /generativelanguage/.test(f.url)); check(gem && 
   const key = crypto.createPublicKey({ key: { kty: 'EC', crv: 'P-256', x: b64u(k.slice(1, 33)), y: b64u(k.slice(33)) }, format: 'jwk' });
   check(crypto.verify('sha256', Buffer.from(jwt[0] + '.' + jwt[1]), { key, dsaEncoding: 'ieee-p1363' }, Buffer.from(jwt[2].replace(/-/g, '+').replace(/_/g, '/'), 'base64')), 'VAPID हस्ताक्षर असली (ES256 सही)'); }
 check(post({ action: 'scan', tok, img: 'A'.repeat(5000) }).ok, 'दूसरी फ़ोटो');
+
+// ---------- ऑनलाइन दुकान ----------
+const get = (q) => JSON.parse(ctx.doGet({ parameter: q }).s);
+const sv = post({ action: 'shop', tok, data: { name: 'MB Sweets', phone: '+91 9876543210', open: true, home: true, pick: true, min: 5000, items: [{ n: 'रसगुल्ला', r: 1500, u: 'पीस', p: 1 }, { n: 'काजू कतली', r: 90000, u: 'kg', p: 1 }, { n: 'बेकार', r: 0 }] } });
+check(sv.ok && /^[a-z0-9]{6}$/.test(sv.code), 'दुकान की सूची सर्वर पर, कोड: ' + sv.code);
+const cat = get({ a: 'shop', c: sv.code });
+check(cat.ok && cat.shop.items.length === 2 && !('uid' in cat.shop) && cat.shop.phone === '9876543210', 'ग्राहक को सूची मिली (uid नहीं, बिना दाम वाला सामान नहीं)');
+check(get({ a: 'shop', c: 'zzzzzz' }).error === 'shop', 'ग़लत कोड पर सूची नहीं');
+const pushesBefore = fetched.filter((f) => /fcm/.test(f.url)).length;
+const badO = post({ action: 'order', code: sv.code, o: { name: 'राम', phone: '12345', lines: [{ n: 'रसगुल्ला', q: 4 }] } });
+check(badO.error === 'phone', 'ग़लत फ़ोन नंबर पर ऑर्डर नहीं');
+check(post({ action: 'order', code: sv.code, o: { name: 'राम', phone: '9123456789', mode: 'pick', lines: [{ n: 'रसगुल्ला', q: 2 }] } }).error === 'min', 'कम से कम रकम से कम का ऑर्डर नहीं');
+const od = post({ action: 'order', code: sv.code, o: { name: 'राम कुमार', phone: '+91 91234 56789', mode: 'home', addr: 'वार्ड 5, ननौरा', when: 'आज शाम', lines: [{ n: 'रसगुल्ला', q: 10, r: 1 }, { n: 'काजू कतली', q: 0.5 }, { n: 'नकली', q: 3 }] } });
+check(od.ok && od.total === 15000 + 45000, 'ऑर्डर गया, दाम सर्वर ने ख़ुद जोड़े (ग्राहक का दाम नहीं माना): ₹' + (od.total / 100));
+const op = fetched.filter((f) => /fcm/.test(f.url));
+check(op.length === pushesBefore + 1, 'दुकानदार के फ़ोन पर तुरंत घंटी');
+{ const body = Buffer.from(op[op.length - 1].opt.payload.map((x) => x & 255)), salt = body.slice(0, 16), idlen = body[20], asPub = body.slice(21, 21 + idlen), ct = body.slice(21 + idlen);
+  const secret = ecdh.computeSecret(asPub), auth = Buffer.from(sub.keys.auth.replace(/-/g, '+').replace(/_/g, '/'), 'base64');
+  const hk = (salt, ikm, info, len) => Buffer.from(crypto.hkdfSync('sha256', ikm, salt, info, len));
+  const ikm = hk(auth, secret, Buffer.concat([Buffer.from('WebPush: info\0'), ecdh.getPublicKey(), asPub]), 32);
+  const d = crypto.createDecipheriv('aes-128-gcm', hk(salt, ikm, Buffer.from('Content-Encoding: aes128gcm\0'), 16), hk(salt, ikm, Buffer.from('Content-Encoding: nonce\0'), 12)); d.setAuthTag(ct.slice(-16));
+  const pt = Buffer.concat([d.update(ct.slice(0, -16)), d.final()]).toString(); const m = JSON.parse(pt.slice(0, pt.lastIndexOf('\x02')));
+  check(m.o === 1 && m.u === '#/inbox' && !/राम|9123|वार्ड/.test(pt), 'घंटी में सिर्फ़ रकम/सामान की गिनती — ग्राहक का नाम, फ़ोन, पता नहीं: ' + m.t); }
+for (let i = 0; i < 5; i++) post({ action: 'order', code: sv.code, o: { name: 'x', phone: '9000000001', mode: 'pick', lines: [{ n: 'काजू कतली', q: 1 }] } });
+check(post({ action: 'order', code: sv.code, o: { name: 'x', phone: '9000000001', mode: 'pick', lines: [{ n: 'काजू कतली', q: 1 }] } }).error === 'busy', 'एक फ़ोन से घंटे में 5 से ज़्यादा ऑर्डर नहीं');
+const ib = post({ action: 'inbox', tok });
+check(ib.ok && ib.list.length === 6 && ib.list.some((x) => x.name === 'राम कुमार' && x.addr), 'दुकान के ऐप को ऑर्डर मिले (नाम/पता सिर्फ़ दुकान को)');
+// दोहराई घंटी: 5 मिनट बाद फिर
+books.Orders.forEach((r, i) => { if (i) r[6] = Date.now() - 300000; });
+const before = fetched.filter((f) => /fcm/.test(f.url)).length; ctx.tick();
+check(fetched.filter((f) => /fcm/.test(f.url)).length - before === 6, 'जो ऑर्डर नहीं लिया, उसकी 5 मिनट बाद फिर घंटी');
+books.Orders.forEach((r, i) => { if (i) { r[5] = 7; r[6] = 0; } });
+const b2 = fetched.filter((f) => /fcm/.test(f.url)).length; ctx.tick();
+check(fetched.filter((f) => /fcm/.test(f.url)).length === b2, '7 बार (30 मिनट) के बाद घंटी बंद');
+check(post({ action: 'ack', tok, ids: ib.list.map((x) => x.id) }).n === 6 && books.Orders.length === 1, 'ऐप ने ले लिया → सर्वर से मिटा');
+
 console.log(`\n${ok} ठीक, ${bad} गलत`); process.exit(bad ? 1 : 0);
