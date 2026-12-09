@@ -22,7 +22,7 @@ import { drawLogo2, drawIcon, variants, ICON_FOR } from './logogen.js';
 import { BILL_THEMES, LOGO_COLORS, LOGO_DESIGNS, defaultLetters, drawLogo, fontsReady, logoFromFile, signFromFile, trimCanvas, billImage, statementImage, posterImage, statusImage, shareFile } from './brand.js';
 import { festOn, upcoming, greetFor, QUOTES, quoteIndex } from './days.js';
 
-const VERSION = '1.4.0';
+const VERSION = '1.5.0';
 const DEF = { lang: 'hi', mode: 'full', shop: { name: '', owner: '', phone: '', vpa: '', addr: '', fssai: '' }, large: false, demo: false, onboarded: false, wa: true, billTheme: 'maroon', welcome: 0, cash: null, cat: '' };
 const S = { brand: { logo: '', sign: '', logoCfg: null }, set: structuredClone(DEF), customers: [], entries: [], items: [], bills: [], expenses: [], days: [], orders: [], suppliers: [], stx: [], drows: [], ui: { q: '', tab: 'all' }, entry: null, bill: null, galla: {}, sheet: null, pickMode: 'full' };
 const $app = document.getElementById('app');
@@ -220,7 +220,7 @@ function vTabs(r) {
   const T = isDist() ? [['home', 'home', L('होम', 'Home'), '#/home'], ['khata', 'book', L('दुकानें', 'Shops'), '#/khata'], ['dorder', 'order', L('ऑर्डर', 'Orders'), '#/dorder'], ['deliver', 'truck', L('डिलीवरी', 'Delivery'), '#/deliver'], ['more', 'more', L('और', 'More'), '#/more']]
     : S.set.mode === 'udhar'
     ? [['khata', 'book', L('उधार खाता', 'Khata'), '#/khata'], ['more', 'more', L('और', 'More'), '#/more']]
-    : [['home', 'home', L('होम', 'Home'), '#/home'], ['khata', 'book', L('खाता', 'Khata'), '#/khata'], ['bill', 'bill', L('बिल', 'Bill'), '#/bill'], ['orders', 'order', L('ऑर्डर', 'Orders'), '#/orders'], ['galla', 'galla', L('गल्ला', 'Cash'), '#/galla'], ['more', 'more', L('और', 'More'), '#/more']];
+    : [['home', 'home', L('होम', 'Home'), '#/home'], ['khata', 'book', L('खाता', 'Khata'), '#/khata'], ['bill', 'bill', L('बिल', 'Bill'), '#/bill'], ['orders', 'order', L('ऑर्डर', 'Orders'), '#/orders'], ['galla', 'galla', L('हिसाब', 'Accounts'), '#/galla'], ['more', 'more', L('और', 'More'), '#/more']];
   const on = (k) => cur === k || (cur === 'soon' && route().id === k);
   return `<nav class="tabbar" aria-label="${L('मुख्य मेनू', 'Main menu')}"><div class="tabbar-in">${T.map(([k, i, t, h]) => `<a class="tab ${on(k) ? 'on' : ''}" href="${h}" ${on(k) ? 'aria-current="page"' : ''}>${ic(i, 24, 'currentColor', on(k) ? 2.3 : 2)}${t}</a>`).join('')}</div></nav>`;
 }
@@ -448,9 +448,10 @@ function vItems() {
 
 // ---------- MB जैसा रात का हिसाब: गल्ला गिनकर बिना बिल वाली बिक्री ----------
 const xs = () => S.set.xsale === true;
-function xsCalc(key, counted, paytm) {
-  const g = dayCash(key, S), base = g.expected - (g.xcash || 0), appUpi = g.upiTotal - (g.xupi || 0);
-  return { xcash: counted !== null && counted > base ? counted - base : 0, short: counted !== null && counted < base ? base - counted : 0, xupi: paytm > appUpi ? paytm - appUpi : 0, upiGap: paytm && paytm < appUpi ? appUpi - paytm : 0, appUpi };
+function xsCalc(key, moved, paytm) {   // MB: नकद बिक्री = ऊपर रखे नोट + काउंटर से दिए − (बिल/वसूली/काउंटर ऑर्डर का नकद)
+  const g = dayCash(key, S), spent = g.shopExp + g.homeExp - (g.expOff || 0) + (g.supCash || 0);
+  const base = g.cashSales - (g.xcash || 0) + g.cashCollect + g.cashOrder - spent, appUpi = g.upiTotal - (g.xupi || 0);
+  return { xcash: moved !== null && moved > base ? moved - base : 0, short: moved !== null && moved < base ? base - moved : 0, xupi: paytm > appUpi ? paytm - appUpi : 0, upiGap: paytm && paytm < appUpi ? appUpi - paytm : 0, appUpi };
 }
 function xsTxt(key, counted, paytmStr) {
   if (counted === null || Number.isNaN(counted)) return '';
@@ -462,6 +463,30 @@ function upiTxt(key, paytmStr) {
   const x = xsCalc(key, null, p);
   return x.xupi ? `<span class="got">+ ${L('बिना बिल की UPI बिक्री', 'Unbilled UPI sales')}: ${fmt(x.xupi)}</span>` : x.upiGap ? `<span style="color:var(--gold-ink)">⚠️ ${L(`ऐप में UPI ${fmt(x.appUpi)} दर्ज है — Paytm से ${fmt(x.upiGap)} ज़्यादा। कोई UPI ग़लत लिखा गया?`, `App has ${fmt(x.appUpi)} UPI — ${fmt(x.upiGap)} more than Paytm.`)}</span>` : `<span class="got">✓ ${L('UPI बराबर', 'UPI matches')}</span>`;
 }
+const upExp = (key, movedStr) => { const day = S.days.find((x) => x.id === key); return upperBal(S) - (day && day.closedAt ? day.moved || 0 : 0) + (toPaise(movedStr || '0') || 0); };
+const upTxt = (key, movedStr) => `🔝 ${L('ऊपर वाले गल्ले में होना चाहिए', 'Kept-aside should have')}: <b class="big" style="font-size:1.25rem">${fmt(upExp(key, movedStr))}</b>`;
+function upcTxt(key, movedStr, upcStr) {
+  if (!upcStr) return ''; const c = toPaise(upcStr); if (!(c >= 0)) return '';
+  const df = c - upExp(key, movedStr);
+  return df === 0 ? `<span class="got">✅ ${L('ऊपर वाला गल्ला बराबर है', 'Kept-aside matches')}</span>` : `<span class="due">⚠️ ${fmt(Math.abs(df))} ${df > 0 ? L('ज़्यादा है', 'extra') : L('कम है — कोई खर्च/पेमेंट लिखना छूटा?', 'short — any payment not entered?')}</span>`;
+}
+function xsForm(key, st) {
+  const fld = (id, nm, lab, v, ph = '0') => `<div><label class="lbl" for="${id}">${lab}</label><div class="field"><span class="muted">₹</span><input id="${id}" name="${nm}" data-in="${id}" inputmode="decimal" maxlength="9" value="${esc(v || '')}" placeholder="${ph}"></div></div>`;
+  return `${fld('gm', 'moved', '🔝 ' + L('आज ऊपर वाले गल्ले में कितने नोट रखे?', 'Notes moved to kept-aside today?'), st.moved)}
+  <p data-diff style="margin:0;font-weight:700">${xsTxt(key, st.moved === '' ? null : toPaise(st.moved), st.paytm)}</p>
+  ${fld('gp', 'paytm', '📱 ' + L('आज Paytm / UPI में कुल कितना आया?', 'Total Paytm / UPI today?'), st.paytm)}<p data-upi style="margin:0;font-weight:600">${upiTxt(key, st.paytm)}</p>
+  <p data-next style="margin:0">${upTxt(key, st.moved)}</p>
+  ${fld('gu', 'upc', '🔢 ' + L('ऊपर वाला गल्ला गिनकर मिलाएँ (ज़रूरी नहीं)', 'Count kept-aside to check (optional)'), st.upc, L('ज़रूरी नहीं', 'Optional'))}<p data-upc style="margin:0;font-weight:700">${upcTxt(key, st.moved, st.upc)}</p>`;
+}
+const xsDayCard = (g) => `<div class="card"><b>${L('आज का हिसाब', "Today's account")}</b>${[[L('💵 नकद बिक्री', 'Cash sales'), g.cashSales], [L('📱 UPI बिक्री', 'UPI sales'), g.upiSales], [L('📦 ऑर्डर का पैसा', 'Order money'), g.cashOrder + g.upOrder + g.upiOrder], [L('🧾 खर्च + घर', 'Expenses + home'), g.shopExp + g.homeExp], [L('🚚 सप्लायर को दिया', 'Paid suppliers'), g.supCash + g.supUpper + g.supUpi + (g.supHome || 0)]].map(([t, v]) => `<div class="sumrow"><span>${t}</span><b>${fmt(v)}</b></div>`).join('')}${g.closed ? '' : `<p class="sub" style="margin:.3rem 0 0">${L('नकद/UPI बिक्री रात को हिसाब भरते ही जुड़ जाएगी', 'Cash/UPI sales get added at the night close')}</p>`}</div>`;
+function hubCard(key) {
+  const B = (act, k, ico, t) => `<button class="btn" data-act="${act}" data-k="${k}" style="flex-direction:column;height:auto;min-height:3.6rem;padding:.5rem .2rem;font-size:.84rem;gap:.1rem;line-height:1.15"><span style="font-size:1.3rem">${ico}</span>${t}</button>`;
+  const T = S.stx.filter((t) => !t.del && dayKey(t.at) === key);
+  return `<div class="card"><b>${L('आज क्या हुआ? एक टैप में लिखें', 'What happened today?')}</b><div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.4rem;margin-top:.5rem">
+  ${B('hub-sup', 'buy', '🚚', L('माल आया', 'Goods came'))}${B('hub-sup', 'pay', '💸', L('बाकी चुकाओ', 'Pay dues'))}${B('exp-add', 'shop', '🧾', L('खर्च', 'Expense'))}${B('exp-add', 'home', '🏠', L('घर के लिए', 'For home'))}${B('exp-add', 'up-out', '⬇️', L('ऊपर से निकाला', 'Took out'))}${B('exp-add', 'up-in', '⬆️', L('ऊपर में डाला', 'Put in'))}</div>
+  ${T.length ? `<div class="list" style="margin-top:.5rem">${T.map((t) => { const sp = S.suppliers.find((y) => y.id === t.sid); return `<a class="item" href="#/s/${esc(t.sid)}"><span class="grow"><span class="name" style="display:block">${t.kind === 'buy' ? '🚚 ' : '💸 '}${esc(sp ? sp.name : '')}</span><span class="sub">${esc(t.note || (t.kind === 'buy' ? L('माल आया', 'Goods') : L('पैसा दिया', 'Paid')))}</span></span><b class="${t.kind === 'buy' ? 'due' : 'got'}">${fmt(t.amt)}</b></a>`; }).join('')}</div>` : ''}</div>`;
+}
+const hisabNav = (on) => `<div class="chips" style="flex-wrap:nowrap;overflow-x:auto">${[['g', '#/galla', L('आज · गल्ला', 'Today')], ['b', '#/report', L('बिक्री', 'Sales')], ['s', '#/sup', L('सप्लायर', 'Suppliers')], ['r', '#/report?y=' + todayKey().slice(0, 4), L('साल · रिपोर्ट', 'Year')]].map(([k, h, t]) => `<a class="chip ${on === k ? 'on' : ''}" href="${h}">${t}</a>`).join('')}</div>`;
 // ---------- गल्ला ----------
 function diffTxt(diff) {
   if (diff === null || Number.isNaN(diff)) return '';
@@ -482,13 +507,13 @@ function vGalla(r) {
   const counted = st.counted === '' ? null : toPaise(st.counted);
   const row = (t, v, cls = '') => `<div class="sumrow"><span>${t}</span><b class="${cls}">${v}</b></div>`;
   const X2 = X.filter((x) => x.kind === 'shop' || x.kind === 'home' || !x.kind), UP = X.filter((x) => x.kind === 'up-in' || x.kind === 'up-out');
-  return `<main class="screen"><h1 class="h1">${L('गल्ला', 'Cash drawer')}</h1>${dayNav('#/galla', key)}
+  return `<main class="screen"><h1 class="h1">${L('हिसाब', 'Accounts')}</h1>${hisabNav('g')}${dayNav('#/galla', key)}${key === todayKey() ? hubCard(key) : ''}
   ${g.noBase ? `<div class="card gold"><b>${L('पहले एक बार अभी का पैसा लिखें', 'First, enter your cash in hand once')}</b><p style="margin:.3rem 0 .6rem;font-size:.92rem">${L('गल्ला गिनकर लिखें — तभी रोज़ का हिसाब बराबर मिलेगा।', 'Count the drawer and enter it, so the daily total matches.')}</p><button class="btn primary block" data-act="cash-open">${L('गल्ले का पैसा लिखें', 'Enter cash in hand')}</button></div>` : ''}
-  <div class="card"><div class="sumrow" style="align-items:center"><span>${L('सुबह गल्ले में', 'Opening cash')}</span><button class="btn small" data-act="open-edit">${g.noBase ? L('— लिखें', '— set') : fmt(g.opening)} ✎</button></div>
+  ${xs() ? xsDayCard(g) : `<div class="card"><div class="sumrow" style="align-items:center"><span>${L('सुबह गल्ले में', 'Opening cash')}</span><button class="btn small" data-act="open-edit">${g.noBase ? L('— लिखें', '— set') : fmt(g.opening)} ✎</button></div>
   ${row('+ ' + L('नकद बिक्री', 'Cash sales') + (g.xcash ? ` <span class="sub">(${L('बिना बिल', 'unbilled')} ${fmt(g.xcash)})</span>` : ''), fmt(g.cashSales), 'got')}${row('+ ' + L('उधार वसूली (नकद)', 'Credit collected (cash)'), fmt(g.cashCollect), 'got')}${g.cashOrder ? row('+ ' + L('ऑर्डर का पैसा (नकद)', 'Order payments (cash)'), fmt(g.cashOrder), 'got') : ''}
   ${row('− ' + L('दुकान के खर्च', 'Shop expenses'), fmt(g.shopExp), 'due')}${row('− ' + L('घर के लिए निकाला', 'Taken for home'), fmt(g.homeExp), 'due')}${g.supCash ? row('− ' + L('सप्लायर को दिया', 'Paid to suppliers'), fmt(g.supCash), 'due') : ''}
   <div style="height:1px;background:var(--line-2);margin:.4rem 0"></div>
-  <div class="sumrow" style="align-items:center"><b>${L('गल्ले में होना चाहिए', 'Should be in drawer')}</b><b class="big" style="font-size:1.5rem">${fmt(g.expected)}</b></div></div>
+  <div class="sumrow" style="align-items:center"><b>${L('गल्ले में होना चाहिए', 'Should be in drawer')}</b><b class="big" style="font-size:1.5rem">${fmt(g.expected)}</b></div></div>`}
   <div class="card">${row(L('UPI से आया (बिक्री + वसूली + ऑर्डर)', 'UPI received (sales + collections + orders)'), fmt(g.upiTotal))}${row(L('उधार में गया (बिल से)', 'Given on credit (bills)'), fmt(g.udharSales), 'due')}${row(L('कुल बिक्री', 'Total sales') + ` · ${g.billCount} ${L('बिल', 'bills')}`, fmt(g.sales))}</div>
   <div class="card"><div class="row between"><b>${L('खर्च', 'Expenses')}</b><span class="row" style="gap:.4rem"><button class="btn small" data-act="exp-add" data-k="shop">+ ${L('खर्च', 'Expense')}</button><button class="btn small" data-act="exp-add" data-k="home">+ ${L('घर के लिए', 'For home')}</button></span></div>
   ${X2.length ? `<div class="list" style="margin-top:.5rem">${X2.map((x) => `<button class="item" data-act="exp-open" data-id="${esc(x.id)}"><span class="grow"><span class="name" style="display:block">${esc(x.note || (x.kind === 'home' ? L('घर के लिए', 'For home') : L('खर्च', 'Expense')))}</span><span class="sub">${timeOf(x.at)} · ${x.kind === 'home' ? L('घर', 'Home') : L('दुकान', 'Shop')}</span></span><b class="num due">${fmt(x.amt)}</b></button>`).join('')}</div>`
@@ -500,11 +525,11 @@ function vGalla(r) {
   ${g.upOrder ? `<div class="card">${row(L('ऑर्डर का नकद → ऊपर वाले गल्ले में', 'Order cash → kept-aside'), fmt(g.upOrder))}</div>` : ''}
   <div class="card ${g.closed ? 'got' : 'gold'}"><b>${g.closed ? L('दिन बंद हो गया ✓', 'Day closed ✓') : L('दिन बंद करें', 'Close the day')}</b>
   <form data-form="close" style="display:flex;flex-direction:column;gap:.6rem;margin-top:.5rem">
-  <div><label class="lbl" for="gc">${L('गल्ला गिनकर लिखें', 'Count the drawer and enter')}</label><div class="field"><span class="muted">₹</span><input id="gc" name="counted" data-in="gc" inputmode="decimal" maxlength="9" value="${esc(st.counted)}" placeholder="0"></div></div>
+  ${xs() ? xsForm(key, S.galla) : `<div><label class="lbl" for="gc">${L('गल्ला गिनकर लिखें', 'Count the drawer and enter')}</label><div class="field"><span class="muted">₹</span><input id="gc" name="counted" data-in="gc" inputmode="decimal" maxlength="9" value="${esc(st.counted)}" placeholder="0"></div></div>
   <p data-diff style="margin:0;font-weight:700">${xs() ? xsTxt(key, counted, st.paytm) : diffTxt(counted === null ? null : counted - g.expected)}</p>
   ${xs() ? `<div><label class="lbl" for="gp">${L('आज UPI / Paytm में कुल कितना आया? (Paytm ऐप में देखकर)', 'Total UPI / Paytm received today? (from the Paytm app)')}</label><div class="field"><span class="muted">₹</span><input id="gp" name="paytm" data-in="gp" inputmode="decimal" maxlength="9" value="${esc(st.paytm || '')}" placeholder="${L('ज़रूरी नहीं', 'Optional')}"></div></div><p data-upi style="margin:0;font-weight:600">${upiTxt(key, st.paytm)}</p>` : ''}
   <div><label class="lbl" for="gm">${L('इसमें से ऊपर वाले गल्ले में रखा (ज़रूरी नहीं)', 'Of this, moved aside (optional)')}</label><div class="field"><span class="muted">₹</span><input id="gm" name="moved" data-in="gm" inputmode="decimal" maxlength="9" value="${esc(st.moved)}" placeholder="0"></div></div>
-  <p class="sub" data-next style="margin:0">${nextTxt(counted, st.moved)}</p><p class="due" data-err style="margin:0;font-weight:600"></p>
+  <p class="sub" data-next style="margin:0">${nextTxt(counted, st.moved)}</p>`}<p class="due" data-err style="margin:0;font-weight:600"></p>
   <button class="btn ${g.closed ? '' : 'primary'} block" type="submit">${g.closed ? L('बदलाव सेव करें', 'Save changes') : L('दिन बंद करें', 'Close day')}</button></form></div>
   <div class="card"><b>${L('गल्ले के नियम', 'Drawer rules')}</b>
   <div class="row between" style="padding:.35rem 0;gap:.6rem"><span style="font-size:.93rem">${L('बिना बिल वाली बिक्री रात को गल्ला गिनकर निकालें (MB जैसा)', 'Work out unbilled sales from the night count (MB style)')}</span><button class="toggle ${xs() ? 'on' : ''}" data-act="gl-set" data-k="xsale" aria-pressed="${xs()}" aria-label="${L('बिना बिल वाली बिक्री', 'Unbilled sales')}"></button></div>
@@ -726,6 +751,16 @@ function vSup() {
   <div class="card"><div class="sub">${L('सबको कुल देना है', 'Total to pay')}</div><div class="big due">${fmt(total)}</div></div>
   <div class="list">${rows.map((r) => `<a class="item" href="#/s/${esc(r.x.id)}"><span class="av ${r.bal > 0 ? 'due' : 'zero'}">${esc(ini(r.x.name))}</span><span class="grow"><span class="name" style="display:block">${esc(r.x.name)}</span><span class="sub">${r.lastAt ? esc(dateLabel(r.lastAt)) : ''}</span></span><span style="text-align:right"><b class="num ${r.bal > 0 ? 'due' : 'got'}" style="display:block">${fmt(Math.abs(r.bal))}</b><span class="sub">${r.bal > 0 ? L('देना है', 'To pay') : r.bal < 0 ? L('एडवांस', 'Advance') : L('बराबर', 'Settled')}</span></span></a>`).join('') || `<div class="empty">${L('माल देने वाले सप्लायर/एजेंसी जोड़ें — ख़रीदा, दिया और बाकी का हिसाब रहेगा।', 'Add your suppliers to track purchases and payments.')}</div>`}</div></main>`;
 }
+function supExtra(x, list, bal) {
+  let paid = list.filter((t) => t.kind !== 'buy').reduce((a, t) => a + t.amt, 0), since = null;
+  for (const t of list) if (t.kind === 'buy') { if (paid >= t.amt) paid -= t.amt; else { since = t.at; break; } }
+  const M = new Map(); for (const t of list) { const k = dayKey(t.at).slice(0, 7), r = M.get(k) || { b: 0, p: 0 }; r[t.kind === 'buy' ? 'b' : 'p'] += t.amt; M.set(k, r); }
+  const days = since ? Math.round((new Date(todayKey()) - new Date(dayKey(since))) / 864e5) : 0;
+  const txt = `${shopName()} — ${x.name} ${L('का हिसाब', 'account')}\n` + list.slice(-12).map((t) => `${dateLabel(t.at)}: ${t.kind === 'buy' ? L('माल', 'Goods') : L('दिया', 'Paid')} ${fmt(t.amt)}`).join('\n') + `\n${L('कुल बाकी', 'Total due')}: ${fmt(Math.max(0, bal))}`;
+  return `${bal > 0 && since ? `<div class="card gold" style="padding:.6rem .8rem">⏳ ${L(`${dateLabel(since)} से बाकी (${days} दिन)`, `Due since ${dateLabel(since)} (${days} days)`)}</div>` : ''}
+  <div class="card"><details><summary style="cursor:pointer"><b>${L('महीने-वार हिसाब', 'Month-wise')}</b></summary><div class="list" style="margin-top:.3rem">${[...M].reverse().map(([k, r]) => `<div class="line"><span class="grow">${esc(monthName(k))}</span><span class="sub">${L('माल', 'Goods')} <b class="due">${fmt(r.b)}</b> · ${L('दिया', 'Paid')} <b class="got">${fmt(r.p)}</b></span></div>`).join('') || `<div class="empty">—</div>`}</div></details>
+  <a class="btn block" style="margin-top:.5rem;background:#25D366;color:#fff;border-color:#25D366" href="https://wa.me/${x.phone ? '91' + esc(x.phone) : ''}?text=${encodeURIComponent(txt)}" target="_blank" rel="noopener">📤 ${L('हिसाब WhatsApp पर भेजो', 'Send account on WhatsApp')}</a></div>`;
+}
 function vSupOne(id) {
   const x = S.suppliers.find((s) => s.id === id), list = stxOf(id).filter((t) => !t.del).sort((a, b) => (a.at < b.at ? -1 : 1));
   let run = 0; const rows = list.map((t) => { run += t.kind === 'buy' ? t.amt : -t.amt; return { t, after: run }; }).reverse();
@@ -734,6 +769,7 @@ function vSupOne(id) {
   ${x.phone ? `<a class="icon-btn" href="tel:+91${esc(x.phone)}" aria-label="${L('फ़ोन करें', 'Call')}">${ic('call', 20)}</a>` : ''}<button class="icon-btn" data-act="sup-edit" aria-label="${L('बदलें', 'Edit')}">${ic('edit', 20)}</button></div>
   <div class="card ${bal > 0 ? '' : 'got'}"><div class="sub">${bal > 0 ? L('इनको देना है', 'You owe') : bal < 0 ? L('आपने एडवांस दिया है', 'You paid advance') : L('हिसाब बराबर', 'Settled')}</div><div class="big ${bal > 0 ? 'due' : 'got'}">${fmt(Math.abs(bal))}</div></div>
   <button class="card row between" data-act="srate-open" style="width:100%;text-align:left"><span><b style="display:block">${L('रेट लिस्ट', 'Rate list')} (${(x.items || []).length})</b><span class="sub">${(x.items || []).length ? (x.items || []).map((i) => `${i.name} ${fmt(i.rate)}/${i.unit}${i.cr ? ` · ${i.cr}/${L('कैरेट', 'crate')}` : ''}`).join(' · ').slice(0, 90) : L('सामान और दाम डालें — फिर माल लेते समय बस कैरेट/मात्रा भरें, रकम अपने-आप', 'Add items & rates — then just enter crates, amount is automatic')}</span></span><span aria-hidden="true">✎</span></button>
+  ${supExtra(x, list, bal)}
   <div class="grid2"><button class="btn" data-act="stx-add" data-k="buy" style="border-color:var(--due);color:var(--due)">${ic('bookplus', 20)} ${L('माल लिया', 'Bought goods')}</button><button class="btn" data-act="stx-add" data-k="pay" style="border-color:var(--got);color:var(--got)">${ic('galla', 20)} ${L('पैसा दिया', 'Paid')}</button></div>
   <div class="list">${rows.map(({ t, after }) => `<button class="item" data-act="stx-open" data-id="${esc(t.id)}"><span class="grow"><span class="name" style="display:block">${t.kind === 'buy' ? L('माल लिया', 'Bought') : L('पैसा दिया', 'Paid')}${t.note ? ' · ' + esc(t.note) : ''}</span>${t.lines && t.lines.length ? `<span class="sub" style="display:block">${esc(buyNote(t.lines))}</span>` : ''}<span class="sub">${esc(dateLabel(t.at))}${t.kind === 'pay' ? ' · ' + fromTxt(t.from) : ''}${t.dueDay ? ' · ' + L('देना है', 'due') + ' ' + esc(dayLbl(t.dueDay)) : ''} · ${L('बाकी', 'Bal')} ${fmt(after)}</span></span><b class="num ${t.kind === 'buy' ? 'due' : 'got'}">${t.kind === 'buy' ? '+' : '−'} ${fmt(t.amt)}</b></button>`).join('') || `<div class="empty">${L('अभी कोई लेन-देन नहीं', 'No entries yet')}</div>`}</div></main>`;
 }
@@ -901,17 +937,53 @@ function saleTable(m, R) {
   ${ch === null ? '' : `<p class="sub" style="margin:.2rem 0 0">${L('पिछले महीने के इतने ही दिनों से', 'vs same days last month')}: <b class="${ch >= 0 ? 'got' : 'due'}">${ch >= 0 ? '▲' : '▼'} ${Math.abs(ch)}%</b></p>`}
   <details style="margin-top:.4rem"><summary class="sub" style="cursor:pointer">${L('दिन-वार देखें (नकद · UPI · कुल)', 'Each day (cash · UPI · total)')}</summary><div class="list" style="margin-top:.3rem">${ds.map((d) => `<div class="line"><span style="min-width:2.8rem"><b>${Number(d.key.slice(8))}</b>${d.key === best ? '⭐' : ''}</span><span class="grow sub">💵 ${fmt(d.cash)} · 📱 ${fmt(d.upi)}</span><b>${fmt(d.sales)}</b>${xs() && d.key < T && !closed.has(d.key) ? '<span title="हिसाब बंद नहीं">⚠️</span>' : ''}</div>`).reverse().join('')}</div></details></div>`;
 }
+const mMoney = (m, R = monthReport(m, S)) => { const fixed = (S.set.fixed || []).reduce((a, x) => a + (x.a || 0), 0), inc = R.sales + (R.orderIn || 0); return { inc, sales: R.sales, ord: R.orderIn || 0, buy: R.buy || 0, exp: R.shopExp, home: R.homeExp, fixed, save: inc - (R.buy || 0) - R.shopExp - fixed }; };
+function moneyCard(m, R) {
+  const X = mMoney(m, R), P = mMoney(monthAdd(m, -1)), B = S.set.budget || 0, used = X.exp + X.home;
+  const row = (t, v, c = '') => `<div class="sumrow"><span>${t}</span><b class="${c}">${v}</b></div>`;
+  const q = `${monthName(m)} का मेरी दुकान का हिसाब एक अनुभवी अकाउंटेंट की तरह आसान हिंदी में 5 छोटे पॉइंट में समझाओ, फिर 3 सुझाव दो। बिक्री ${fmt(X.sales)}, ऑर्डर का पैसा ${fmt(X.ord)}, सप्लायर से माल ${fmt(X.buy)}, दुकान के खर्च ${fmt(X.exp)}, घर के लिए ${fmt(X.home)}, पक्के खर्च ${fmt(X.fixed)}, बचत ${fmt(X.save)}। पिछले महीने: बिक्री ${fmt(P.sales)}, बचत ${fmt(P.save)}।`;
+  const wa = `${shopName()} — ${monthName(m)}\n${L('बिक्री', 'Sales')}: ${fmt(X.sales)}\n${L('ऑर्डर', 'Orders')}: ${fmt(X.ord)}\n${L('माल', 'Goods')}: ${fmt(X.buy)}\n${L('खर्च', 'Expenses')}: ${fmt(X.exp)}\n${L('पक्के खर्च', 'Fixed')}: ${fmt(X.fixed)}\n${L('बचत', 'Savings')}: ${fmt(X.save)}`;
+  return `<div class="card"><div class="row between"><b>💰 ${L('महीने की बचत', 'Monthly savings')}</b><button class="btn small" data-act="fixed-edit">📌 ${L('पक्के खर्च', 'Fixed costs')}</button></div>
+  ${row('+ ' + L('बिक्री', 'Sales'), fmt(X.sales), 'got')}${X.ord ? row('+ ' + L('ऑर्डर का पैसा', 'Order money'), fmt(X.ord), 'got') : ''}${row('− ' + L('सप्लायर से माल', 'Goods bought'), fmt(X.buy), 'due')}${row('− ' + L('दुकान के खर्च', 'Shop expenses'), fmt(X.exp), 'due')}${X.fixed ? row('− 📌 ' + L('पक्के खर्च', 'Fixed costs'), fmt(X.fixed), 'due') : ''}
+  <div style="height:1px;background:var(--line-2);margin:.4rem 0"></div>
+  <div class="sumrow"><b>${L('बचत', 'Savings')}</b><b class="big ${X.save >= 0 ? 'got' : 'due'}" style="font-size:1.4rem">${fmt(X.save)} ${X.save >= P.save ? '▲' : '▼'}</b></div>
+  <p class="sub" style="margin:.2rem 0 0">${L('पिछले महीने', 'Last month')}: ${fmt(P.save)} · ${L('घर के लिए (अलग)', 'For home (separate)')}: ${fmt(X.home)}</p>
+  ${B ? `<div style="margin-top:.5rem"><div class="row between sub"><span>${L('खर्च का बजट', 'Expense budget')}</span><span>${fmt(used)} / ${fmt(B)}</span></div><div style="height:8px;border-radius:4px;background:var(--line-2);overflow:hidden"><div style="height:100%;width:${Math.min(100, Math.round((used / B) * 100))}%;background:${used > B ? 'var(--due)' : 'var(--got)'}"></div></div>${used > B ? `<p class="due" style="margin:.2rem 0 0;font-weight:600">⚠️ ${L('बजट से ज़्यादा', 'Over budget by')}: ${fmt(used - B)}</p>` : ''}</div>` : ''}
+  <div class="grid2" style="margin-top:.6rem"><button class="btn" data-act="acct" data-q="${esc(q)}">🎤 ${L('अकाउंटेंट से समझो', 'Ask accountant')}</button><a class="btn" style="background:#25D366;color:#fff;border-color:#25D366" href="https://wa.me/?text=${encodeURIComponent(wa)}" target="_blank" rel="noopener">📤 WhatsApp</a></div></div>`;
+}
+const RNG = { a: '', b: '' };
+function rangeCard() {
+  let out = '';
+  if (RNG.a && RNG.b && RNG.a <= RNG.b) {
+    const T = { s: 0, c: 0, u: 0, o: 0, e: 0, h: 0 };
+    for (const [k, v] of dayIndex(S)) if (k >= RNG.a && k <= RNG.b) { T.s += v.cashSales + v.upiSales + v.udharSales; T.c += v.cashSales; T.u += v.upiSales; T.o += v.cashOrder + v.upOrder + v.upiOrder; T.e += v.shopExp; T.h += v.homeExp; }
+    const by = S.stx.filter((t) => !t.del && t.kind === 'buy' && dayKey(t.at) >= RNG.a && dayKey(t.at) <= RNG.b).reduce((a, t) => a + t.amt, 0);
+    out = [[L('बिक्री', 'Sales') + ` (💵 ${fmt(T.c)} · 📱 ${fmt(T.u)})`, T.s], [L('ऑर्डर का पैसा', 'Order money'), T.o], [L('सप्लायर से माल', 'Goods bought'), by], [L('दुकान के खर्च', 'Shop expenses'), T.e], [L('घर के लिए', 'For home'), T.h], [L('बचत (बिक्री + ऑर्डर − माल − खर्च)', 'Savings'), T.s + T.o - by - T.e]].map(([t, v]) => `<div class="sumrow"><span>${t}</span><b>${fmt(v)}</b></div>`).join('');
+  }
+  return `<div class="card"><b>📅 ${L('तारीख़ से तारीख़ तक', 'Date range')}</b><form data-form="rng" class="grid2" style="margin:.4rem 0;align-items:end"><div class="field"><input type="date" name="a" value="${esc(RNG.a)}" max="${todayStr()}" aria-label="${L('से', 'From')}"></div><div class="field"><input type="date" name="b" value="${esc(RNG.b || todayStr())}" max="${todayStr()}" aria-label="${L('तक', 'To')}"></div><button class="btn primary" type="submit" style="grid-column:span 2">${L('देखें', 'Show')}</button></form>${out}</div>`;
+}
+function vYear(r) {
+  const y = Number(r.q.get('y')) || Number(todayKey().slice(0, 4)), cy = Number(todayKey().slice(0, 4)), mk = (yy, i) => `${yy}-${String(i + 1).padStart(2, '0')}`;
+  const ms = [...Array(12)].map((_, i) => mk(y, i)).filter((m) => m <= todayKey().slice(0, 7)), rows = ms.map((m) => ({ m, ...mMoney(m) })), py = ms.map((_, i) => mMoney(mk(y - 1, i)));
+  const sum = (k, a) => a.reduce((t, x) => t + x[k], 0), T = { inc: sum('inc', rows), save: sum('save', rows) }, pi = sum('inc', py);
+  return `<main class="screen no-tabs" style="gap:.7rem"><div class="row"><a class="icon-btn plain" href="#/galla" aria-label="${L('वापस', 'Back')}">${ic('back', 24)}</a><h1 class="h1 grow">${L('साल की रिपोर्ट', 'Year report')}</h1></div>${hisabNav('r')}
+  <div class="row between card" style="padding:.3rem"><a class="icon-btn plain" href="#/report?y=${y - 1}" aria-label="${L('पिछला साल', 'Previous year')}">${ic('back', 22)}</a><b>${y}</b>${y < cy ? `<a class="icon-btn plain" href="#/report?y=${y + 1}" style="transform:scaleX(-1)" aria-label="${L('अगला साल', 'Next year')}">${ic('back', 22)}</a>` : '<span style="width:2.5rem"></span>'}</div>
+  <div class="card ink"><div style="color:#C9D6EA">${L('कुल आमदनी (बिक्री + ऑर्डर)', 'Total income')}</div><div class="big" style="font-size:2rem">${fmt(T.inc)}</div><div style="color:#DDE6F3;font-size:.88rem">${L('बचत', 'Savings')} ${fmt(T.save)}${pi ? ` · ${L('पिछले साल के इन्हीं महीनों से', 'vs same months last year')} ${T.inc >= pi ? '▲' : '▼'} ${Math.abs(Math.round(((T.inc - pi) / pi) * 100))}%` : ''}</div></div>
+  <div class="card"><div class="row between"><b>${L('महीने-वार', 'By month')}</b><span class="sub">${L('आमदनी · बचत', 'Income · savings')}</span></div><div class="list" style="margin-top:.4rem">${rows.slice().reverse().map((x) => `<a class="line" href="#/report?m=${x.m}" style="text-decoration:none;color:inherit"><span class="grow">${esc(monthName(x.m))}</span><span class="sub">${fmt(x.inc)}</span><b class="${x.save >= 0 ? 'got' : 'due'}" style="margin-left:.6rem">${fmt(x.save)}</b></a>`).join('') || `<div class="empty">—</div>`}</div></div>
+  ${rangeCard()}</main>`;
+}
 function vReport(r) {
+  if (r.q.get('y')) return vYear(r);
   const m = r.q.get('m') || todayKey().slice(0, 7), R = monthReport(m, S), max = Math.max(1, ...R.days.map((d) => d.sales)), cur = m >= todayKey().slice(0, 7);
   const bw = 300 / R.days.length;
   const bars = R.days.map((d, i) => { const h = Math.round((d.sales / max) * 100); return `<rect x="${(i * bw + 1).toFixed(1)}" y="${110 - h}" width="${(bw - 2).toFixed(1)}" height="${Math.max(h, d.sales ? 2 : 0)}" rx="1.5" fill="${d.key === todayKey() ? '#B26A00' : '#1C3D6E'}"><title>${d.key.slice(8)}: ${fmt(d.sales)}</title></rect>`; }).join('');
   const kpi = (t, v, cls = '') => `<div class="card" style="padding:.7rem .8rem"><div class="sub">${t}</div><div class="num ${cls}" style="font-weight:800;font-size:1.2rem">${v}</div></div>`;
   return `<main class="screen no-tabs" style="gap:.7rem"><div class="row"><a class="icon-btn plain" data-act="back" href="#/more" aria-label="${L('वापस', 'Back')}">${ic('back', 24)}</a><h1 class="h1 grow">${L('महीने की रिपोर्ट', 'Monthly report')}</h1><button class="btn small" data-act="rep-share">${ic('wa', 18)} ${L('भेजें', 'Share')}</button></div>
-  <div class="row between card" style="padding:.3rem"><a class="icon-btn plain" href="#/report?m=${monthAdd(m, -1)}" aria-label="${L('पिछला महीना', 'Previous month')}">${ic('back', 22)}</a><b>${esc(monthName(m))}</b>${cur ? '<span style="width:2.75rem"></span>' : `<a class="icon-btn plain" href="#/report?m=${monthAdd(m, 1)}" aria-label="${L('अगला महीना', 'Next month')}" style="transform:rotate(180deg)">${ic('back', 22)}</a>`}</div>
+  ${hisabNav('b')}<div class="row between card" style="padding:.3rem"><a class="icon-btn plain" href="#/report?m=${monthAdd(m, -1)}" aria-label="${L('पिछला महीना', 'Previous month')}">${ic('back', 22)}</a><b>${esc(monthName(m))}</b>${cur ? '<span style="width:2.75rem"></span>' : `<a class="icon-btn plain" href="#/report?m=${monthAdd(m, 1)}" aria-label="${L('अगला महीना', 'Next month')}" style="transform:rotate(180deg)">${ic('back', 22)}</a>`}</div>
   <div class="card ink"><div style="color:#C9D6EA">${L('कुल बिक्री', 'Total sales')}</div><div class="big" style="font-size:2rem">${fmt(R.sales)}</div><div class="row" style="gap:.9rem;color:#DDE6F3;font-size:.86rem;flex-wrap:wrap"><span>${L('नकद', 'Cash')} ${fmt(R.cash)}</span><span>UPI ${fmt(R.upi)}</span><span>${L('उधार', 'Credit')} ${fmt(R.udhar)}</span></div></div>
   <div class="card"><b>${L('रोज़ की बिक्री', 'Daily sales')}</b><svg viewBox="0 0 300 120" style="width:100%;height:auto;margin-top:.4rem" role="img" aria-label="${L('रोज़ की बिक्री का चार्ट', 'Daily sales chart')}"><line x1="0" y1="110.5" x2="300" y2="110.5" stroke="#E2DBCB"/>${bars}</svg>
   <div class="row between sub"><span>1</span><span>${R.best ? L('सबसे अच्छा दिन', 'Best day') + ': ' + Number(R.best.key.slice(8)) + ' · ' + fmt(R.best.sales) : ''}</span><span>${R.days.length}</span></div></div>
-  ${saleTable(m, R)}
+  ${saleTable(m, R)}${moneyCard(m, R)}
   ${(() => { const P = profitOf(S.bills, S.items, (b) => dayKey(b.at).startsWith(m)); return P.covered ? `<div class="card got"><div class="row between"><b>${L('अनुमानित मुनाफ़ा', 'Estimated profit')}</b><b class="big got" style="font-size:1.5rem">${fmt(P.profit)}</b></div><div class="sub">${L('जिन सामान का ख़रीद दाम डाला है उनकी बिक्री', 'On sales of items with a buy price')}: ${fmt(P.covered)} / ${fmt(P.sales)}</div></div>` : S.set.mode === 'full' ? `<div class="card sand"><span class="sub">${L('मुनाफ़ा देखने के लिए सामान में “ख़रीद दाम” डालें।', 'Add buy prices to items to see profit.')}</span></div>` : ''; })()}
   <div class="grid2">${kpi(isDist() ? L('डिलीवरी / बिल', 'Deliveries / bills') : L('बिल', 'Bills'), R.bills)}${kpi(L('औसत बिल', 'Average bill'), fmt(R.avg))}${kpi(L('उधार वसूली', 'Credit collected'), fmt(R.collect), 'got')}${kpi(L('उधार दिया (बिल के अलावा)', 'Credit given (other)'), fmt(R.gave), 'due')}
   ${R.orderIn ? kpi(L('ऑर्डर का पैसा', 'Order payments'), fmt(R.orderIn), 'got') : ''}${kpi(L('दुकान के खर्च', 'Shop expenses'), fmt(R.shopExp), 'due')}${kpi(L('घर के लिए', 'For home'), fmt(R.homeExp), 'due')}${kpi(L('सप्लायर से माल', 'Purchases'), fmt(R.buy))}${kpi(L('सप्लायर को दिया', 'Paid to suppliers'), fmt(R.supPaid))}${kpi(L('नए ग्राहक', 'New customers'), R.newCust)}</div>
@@ -1758,6 +1830,14 @@ function renderSheet() {
     <p class="due" data-err style="margin:0;font-weight:600"></p>
     ${!sh.id && sh.from !== 'bill' ? `<div class="grid2"><button class="btn" type="submit" data-next="1">${L('सेव, अगला जोड़ें', 'Save & add next')}</button><button class="btn primary" type="submit">${L('सेव करें', 'Save')}</button></div>` : `<button class="btn primary block" type="submit">${sh.from === 'bill' ? L('सेव करके बिल में जोड़ें', 'Save and add to bill') : L('सेव करें', 'Save')}</button>`}
     ${sh.id ? `<button class="btn block" type="button" data-act="item-del" style="color:var(--due)">${L('सामान हटाएँ', 'Delete item')}</button>` : ''}</form>`;
+  } else if (sh.type === 'supPick') {
+    body = `<h2 class="h2">${sh.k === 'buy' ? '🚚 ' + L('किसका माल आया?', 'Goods from whom?') : '💸 ' + L('किसको पैसा दिया?', 'Paid to whom?')}</h2><div class="list">${S.suppliers.filter((x) => !x.del).map((x) => { const b = stxOf(x.id).filter((t) => !t.del).reduce((a, t) => a + (t.kind === 'buy' ? t.amt : -t.amt), 0); return `<button class="item" data-act="sup-pick" data-id="${esc(x.id)}" data-k="${sh.k}"><span class="grow" style="font-weight:600">${esc(x.name)}</span><span class="${b > 0 ? 'due' : 'sub'}">${b > 0 ? L('बाकी', 'Due') + ' ' + fmt(b) : '✓'}</span></button>`; }).join('')}</div><a class="btn block" href="#/sup" style="margin-top:.4rem">+ ${L('नया सप्लायर', 'New supplier')}</a>`;
+  } else if (sh.type === 'fixed') {
+    const F = [...(S.set.fixed || []), {}, {}, {}].slice(0, Math.max(4, (S.set.fixed || []).length + 1));
+    body = `<h2 class="h2">📌 ${L('पक्के खर्च और बजट', 'Fixed costs & budget')}</h2><p class="sub" style="margin:0">${L('हर महीने के पक्के खर्च जो रोज़ के खर्च में नहीं लिखते (किराया, तनख़्वाह, बिजली बिल…)', 'Monthly fixed costs you do not enter daily (rent, salary, power bill…)')}</p>
+    <form data-form="fixed" style="display:flex;flex-direction:column;gap:.5rem">${F.map((x, i) => `<div class="grid2"><div class="field"><input name="n_${i}" maxlength="30" value="${esc(x.n || '')}" placeholder="${L('जैसे: किराया', 'e.g. rent')}"></div><div class="field"><span class="muted">₹</span><input name="a_${i}" inputmode="decimal" maxlength="9" value="${x.a ? esc(String(x.a / 100)) : ''}"></div></div>`).join('')}
+    <div><label class="lbl" for="bdg">${L('महीने के खर्च का बजट (ज़रूरी नहीं)', 'Monthly expense budget (optional)')}</label><div class="field"><span class="muted">₹</span><input id="bdg" name="budget" inputmode="decimal" maxlength="9" value="${S.set.budget ? esc(String(S.set.budget / 100)) : ''}"></div></div>
+    <button class="btn primary block" type="submit">${L('सेव करें', 'Save')}</button></form>`;
   } else if (sh.type === 'dbk') {
     body = `<h2 class="h2">${L('Google Drive के बैकअप', 'Google Drive backups')}</h2><p class="sub" style="margin:0">${L('रोज़ वाला 40 दिन, हर महीने की 1 तारीख़ वाला हमेशा', 'Daily kept 40 days; 1st of month forever')}</p><div class="list">${sh.list.map((f) => `<button class="item" data-act="dbk-get" data-id="${esc(f.id)}" data-n="${esc(f.name)}"><span class="grow" style="font-weight:600">${esc(String(f.name).slice(3, 13))}</span><span class="sub">${Number(f.n) || 0} ${L('रिकॉर्ड', 'records')} · ${Math.round((Number(f.size) || 0) / 1024)} KB</span></button>`).join('') || `<div class="empty">${L('अभी कोई बैकअप नहीं', 'No backups yet')}</div>`}</div>`;
   } else if (sh.type === 'exp') {
@@ -1765,7 +1845,7 @@ function renderSheet() {
     const XT = { home: [L('घर के लिए निकाला', 'Taken for home'), L('जैसे: घर का राशन', 'e.g. groceries')], shop: [L('दुकान का खर्च', 'Shop expense'), L('जैसे: चाय, भाड़ा, पल्लेदारी', 'e.g. tea, transport')],
       'up-in': [L('ऊपर वाले गल्ले में डाला', 'Put into kept-aside cash'), L('जैसे: बैंक से निकालकर रखा', 'e.g. withdrawn from bank')], 'up-out': [L('ऊपर वाले गल्ले से निकाला', 'Took from kept-aside cash'), L('जैसे: बैंक में जमा, सप्लायर को दिया', 'e.g. bank deposit, supplier')] }[x.kind || 'shop'];
     body = `<h2 class="h2">${XT[0]}</h2><form data-form="exp" style="display:flex;flex-direction:column;gap:.8rem">
-    <div><label class="lbl" for="xa">${L('रकम', 'Amount')} *</label><div class="field"><span class="muted">₹</span><input id="xa" name="amt" inputmode="decimal" maxlength="9" value="${x.amt ? esc(String(x.amt / 100)) : ''}" data-autofocus></div></div>
+    <div><label class="lbl" for="xa">${L('रकम', 'Amount')} *</label><div class="field"><span class="muted">₹</span><input id="xa" name="amt" inputmode="decimal" maxlength="40" value="${x.amt ? esc(String(x.amt / 100)) : ''}" data-autofocus>${calcBtn('xa')}</div></div>
     <div><label class="lbl" for="xn">${L('किस लिए', 'For what')}</label><div class="field"><input id="xn" name="note" maxlength="60" value="${esc(x.note)}" placeholder="${XT[1]}"></div></div>
     ${['shop', 'home'].includes(x.kind) ? `<div class="row" style="gap:.35rem;flex-wrap:wrap">${(x.kind === 'home' ? XCH : XCS).map((c) => `<button type="button" class="chip" data-act="xn-chip" data-v="${esc(c)}">${esc(c)}</button>`).join('')}</div>
     <div><span class="lbl">${L('पैसा कहाँ से दिया?', 'Paid from?')}</span><div class="seg units">${[['galla', L('गल्ले से', 'Drawer')], ['upper', L('🔝 ऊपर से', 'Kept-aside')], ['upi', L('ऑनलाइन', 'Online')]].map(([k, t]) => `<label><input type="radio" name="from" value="${k}" ${k === (x.from || (xs() ? 'upper' : 'galla')) ? 'checked' : ''}><span>${t}</span></label>`).join('')}</div></div>` : ''}
@@ -1866,16 +1946,16 @@ function renderSheet() {
     <p class="due" data-err style="margin:0;font-weight:600"></p><button class="btn primary block" type="submit">${L('सेव करें', 'Save')}</button>
     ${sh.id ? `<button class="btn block" type="button" data-act="sup-del" style="color:var(--due)">${L('सप्लायर हटाएँ', 'Delete supplier')}</button>` : ''}</form>`;
   } else if (sh.type === 'stx') {
-    const buy = sh.k === 'buy', sitems = buy ? (S.suppliers.find((y) => y.id === route().id) || {}).items || [] : [];
-    body = `<h2 class="h2">${buy ? L('माल लिया', 'Bought goods') : L('पैसा दिया', 'Paid')}</h2><form data-form="stx" style="display:flex;flex-direction:column;gap:.8rem">
+    const buy = sh.k === 'buy', sp0 = S.suppliers.find((y) => y.id === (sh.sid || route().id)) || {}, sitems = buy ? sp0.items || [] : [];
+    body = `<h2 class="h2">${buy ? L('माल आया', 'Goods came') : L('पैसा दिया', 'Paid')}${sp0.name ? ' · ' + esc(sp0.name) : ''}</h2><form data-form="stx" style="display:flex;flex-direction:column;gap:.8rem">
     ${sitems.length ? `<div class="list">${sitems.map((i) => `<div class="line" style="padding:.4rem .8rem"><span class="grow" style="min-width:0">${esc(i.name)}<span class="sub" style="display:block">${fmt(i.rate)}/${esc(i.unit)}${i.cr ? ` · 1 ${L('कैरेट', 'crate')} = ${i.cr}` : ''}</span></span>
       ${i.cr ? `<input class="qty-in" name="c_${esc(i.id)}" type="number" inputmode="numeric" min="0" placeholder="${L('कैरेट', 'Crates')}" data-in="sq" aria-label="${esc(i.name)} ${L('कैरेट', 'crates')}">` : ''}<input class="qty-in" name="q_${esc(i.id)}" type="number" inputmode="decimal" min="0" step="any" placeholder="${i.cr ? L('खुला', 'Loose') : esc(i.unit)}" data-in="sq" aria-label="${esc(i.name)}"></div>`).join('')}</div>
     <div class="sumrow"><b>${L('रकम (अपने-आप)', 'Amount (auto)')}</b><b data-stot>₹0</b></div>` : ''}
-    <div class="grid2"><div><label class="lbl" for="ta">${sitems.length ? L('या सीधे रकम', 'Or amount') : L('रकम', 'Amount')} *</label><div class="field"><span class="muted">₹</span><input id="ta" name="amt" inputmode="decimal" maxlength="10" ${sitems.length ? '' : 'data-autofocus'}></div></div>
+    <div class="grid2"><div><label class="lbl" for="ta">${sitems.length ? L('या सीधे रकम', 'Or amount') : L('रकम', 'Amount')} *</label><div class="field"><span class="muted">₹</span><input id="ta" name="amt" inputmode="decimal" maxlength="40" ${sitems.length ? '' : 'data-autofocus'}>${calcBtn('ta')}</div></div>
     <div><label class="lbl" for="tdt">${L('तारीख़', 'Date')}</label><div class="field"><input id="tdt" type="date" name="date" value="${todayStr()}" max="${todayStr()}"></div></div></div>
     <div><label class="lbl" for="tn">${buy ? L('क्या माल / बिल नं.', 'Goods / bill no.') : L('नोट', 'Note')}</label><div class="field"><input id="tn" name="note" maxlength="60"></div></div>
     ${buy ? `<div><label class="lbl" for="tdue">${ic('bell', 14)} ${L('कब तक देना है? (ज़रूरी नहीं — याद आएगी)', 'Pay by? (optional — you get a reminder)')}</label><div class="field"><input id="tdue" type="date" name="due" min="${todayStr()}"></div></div>` : ''}
-    ${buy ? '' : `<div><span class="lbl">${L('पैसा कहाँ से दिया?', 'Paid from?')}</span><div class="seg units">${[['galla', L('गल्ले से', 'Drawer')], ['upper', L('🔝 ऊपर से', 'Kept-aside')], ['upi', L('ऑनलाइन', 'Online')], ['home', L('घर से', 'From home')]].map(([k, t]) => `<label><input type="radio" name="from" value="${k}" ${k === (xs() ? 'upper' : 'galla') ? 'checked' : ''}><span>${t}</span></label>`).join('')}</div></div>`}
+    ${`<div><span class="lbl">${buy ? L('पैसा?', 'Payment?') : L('पैसा कहाँ से दिया?', 'Paid from?')}</span><div class="seg units" style="flex-wrap:wrap">${[...(buy ? [['later', L('⏳ बाद में', 'Later')]] : []), ['galla', L('गल्ले से', 'Drawer')], ['upper', L('🔝 ऊपर से', 'Kept-aside')], ['upi', L('ऑनलाइन', 'Online')], ['home', L('घर से', 'From home')]].map(([k, t]) => `<label><input type="radio" name="from" value="${k}" ${k === (buy ? 'later' : xs() ? 'upper' : 'galla') ? 'checked' : ''}><span>${t}</span></label>`).join('')}</div></div>`}
     <p class="due" data-err style="margin:0;font-weight:600"></p><button class="btn primary block" type="submit">${L('सेव करें', 'Save')}</button></form>`;
   } else if (sh.type === 'srate') {
     const sup = S.suppliers.find((y) => y.id === route().id), its = sup.items || [], ed = its.find((i) => i.id === sh.edit) || { name: '', unit: 'पैकेट', rate: 0, cr: '' };
@@ -2118,6 +2198,13 @@ async function saveOrder() {
 const orderMsg = (o) => { const c = cust(o.cid); return orderText(o, { shop: shopName(), phone: S.set.shop.phone, name: c ? c.name : '', lang: S.set.lang }); };
 const curOrder = () => S.orders.find((x) => x.id === (S.sheet && S.sheet.id && S.sheet.type !== 'confirm' ? S.sheet.id : route().id));
 
+function calcEval(str) {
+  const e = String(str).replace(/×/g, '*').replace(/÷/g, '/').replace(/−/g, '-').replace(/[^\d.+\-*/]/g, '');
+  let tot = 0;
+  for (const m of e.match(/[+-]?[^+-]+/g) || []) { const sg = m[0] === '-' ? -1 : 1, p = m.replace(/^[+-]/, '').split(/([*/])/); let v = parseFloat(p[0]); for (let i = 1; i < p.length; i += 2) { const n = parseFloat(p[i + 1]); v = p[i] === '*' ? v * n : v / n; } tot += sg * v; }
+  return Number.isFinite(tot) ? String(Math.round(tot * 100) / 100) : '';
+}
+const calcBtn = (id) => `<button type="button" class="chip" data-act="calc" data-for="${id}" aria-label="${L('कैलकुलेटर', 'Calculator')}" style="height:1.9rem;padding:0 .55rem;flex:none">🧮</button>`;
 function readForm(f) { return Object.fromEntries(new FormData(f).entries()); }
 function formErr(f, msg) { const p = f.querySelector('[data-err]'); if (p) p.textContent = msg; }
 
@@ -2125,6 +2212,7 @@ async function onSubmit(ev) {
   const f = ev.target.closest('form[data-form]'); if (!f) return;
   ev.preventDefault();
   const d = readForm(f);
+  if (d.amt && /\d\s*[-+×÷*/−]\s*\d/.test(d.amt)) d.amt = calcEval(d.amt);
   const kind = f.dataset.form;
   if (kind === 'setup' || kind === 'shop') {
     const phone = d.phone ? cleanPhone(d.phone) : '';
@@ -2275,13 +2363,14 @@ async function onSubmit(ev) {
     closeSheetGo('#/s/' + x.id);
   }
   if (kind === 'stx') {
-    const sup = S.suppliers.find((y) => y.id === route().id), inp = {};
+    const sup = S.suppliers.find((y) => y.id === (S.sheet.sid || route().id)), inp = {};
     for (const i of (S.sheet.k === 'buy' && sup.items) || []) inp[i.id] = { c: d['c_' + i.id], q: d['q_' + i.id] };
     const bl = buyLines((S.sheet.k === 'buy' && sup.items) || [], inp), amt = bl.amt > 0 ? bl.amt : toPaise(d.amt);
     if (!(amt > 0)) return formErr(f, L('कैरेट/मात्रा भरें या रकम लिखें', 'Enter crates/quantity or the amount'));
     if (bl.lines.length) d.lines = bl.lines;
     const at = !d.date || d.date === todayStr() ? new Date().toISOString() : new Date(d.date + 'T12:00:00').toISOString();
-    await putRec('stx', { id: db.newId(), sid: route().id, kind: S.sheet.k, amt, note: (d.note || '').trim(), at, ...(d.lines ? { lines: d.lines } : {}), ...(S.sheet.k === 'pay' ? { from: d.from || 'galla' } : d.due ? { dueDay: d.due } : {}) });
+    if (S.sheet.k === 'buy' && d.from && d.from !== 'later') await putRec('stx', { id: db.newId(), sid: sup.id, kind: 'pay', amt, note: L('माल के साथ दिया', 'Paid with goods'), at, from: d.from });
+    await putRec('stx', { id: db.newId(), sid: sup.id, kind: S.sheet.k, amt, note: (d.note || '').trim(), at, ...(d.lines ? { lines: d.lines } : {}), ...(S.sheet.k === 'pay' ? { from: d.from || 'galla' } : d.due ? { dueDay: d.due } : {}) });
     S.galla = {}; closeSheet(); render(); toast(L('सेव हो गया', 'Saved') + ' · ' + fmt(amt));
   }
   if (kind === 'sitem') {
@@ -2338,6 +2427,11 @@ async function onSubmit(ev) {
     if (ev.submitter && ev.submitter.dataset.next) { S.sheet = { type: 'item', unit, co: dx.co }; render(); toast(L('जुड़ गया: ', 'Added: ') + name); return; }
     closeSheet(); render(); if (!toBill) toast(L('सेव हो गया', 'Saved'));
   }
+  if (kind === 'rng') { RNG.a = d.a || ''; RNG.b = d.b || ''; render(); return; }
+  if (kind === 'fixed') {
+    const fx = []; for (let i = 0; i < 12; i++) { const n = (d['n_' + i] || '').trim(), a = toPaise(d['a_' + i] || ''); if (n && a > 0) fx.push({ n, a }); }
+    S.set.fixed = fx; S.set.budget = toPaise(d.budget || '') > 0 ? toPaise(d.budget) : 0; await saveSet(); closeSheet(); render(); toast(L('सेव हो गया', 'Saved'));
+  }
   if (kind === 'exp') {
     const amt = toPaise(d.amt);
     if (!(amt > 0)) return formErr(f, L('रकम सही लिखें', 'Enter a valid amount'));
@@ -2354,7 +2448,14 @@ async function onSubmit(ev) {
     await putRec('days', { ...day, opening: amt }); S.galla = {};
     closeSheet(); render();
   }
-  if (kind === 'close') {
+  if (kind === 'close' && xs()) {
+    const moved = toPaise(d.moved || '0'), paytm = d.paytm ? toPaise(d.paytm) : 0, upc = d.upc ? toPaise(d.upc) : null;
+    if (!(moved >= 0)) return formErr(f, L('ऊपर रखे नोट की रकम सही लिखें', 'Enter the notes moved'));
+    if (d.paytm && !(paytm >= 0)) return formErr(f, L('UPI की रकम सही लिखें', 'Enter a valid UPI amount'));
+    const key = route().q.get('d') || todayKey(), day = S.days.find((x) => x.id === key) || { id: key }, x = xsCalc(key, moved, paytm);
+    await putRec('days', { ...day, moved, paytm: paytm || 0, xcash: x.xcash, xupi: x.xupi, ...(upc !== null && upc >= 0 ? { upc } : {}), closedAt: day.closedAt || new Date().toISOString() }); S.galla = {};
+    render(); toast(L('आज का हिसाब बंद ✓', 'Day closed ✓') + ' · ' + L('नकद बिक्री', 'Cash sales') + ' ' + fmt(x.xcash) + ' · UPI ' + fmt(x.xupi));
+  } else if (kind === 'close') {
     const counted = toPaise(d.counted), moved = d.moved ? toPaise(d.moved) : 0;
     if (!(counted >= 0)) return formErr(f, L('गिना हुआ पैसा लिखें', 'Enter the counted cash'));
     if (!(moved >= 0) || moved > counted) return formErr(f, L('ऊपर रखा पैसा, गिने हुए से ज़्यादा नहीं हो सकता', 'Moved cannot be more than counted'));
@@ -2564,6 +2665,21 @@ const ACT = {
   'onl-start': async () => { if (!pro('online')) return; S.set.online = { on: true, open: true, home: true, pick: true, min: 0, note: '', ...(S.set.online || {}) }; await saveSet(); const ok = await onlinePublish(); render(); if (ok && !PUSH.st) toast(L('✓ लिंक बन गया — अब घंटी चालू कर लें', '✓ Link ready — now turn on alerts')); },
   'onl-set': async (t) => { const k = t.dataset.k, o = { ...onl() }; o[k] = o[k] === false; if (o.home === false && o.pick === false) o[k === 'home' ? 'pick' : 'home'] = true; S.set.online = o; await saveSet(); render(); onlinePublish(true); },
   'onl-out': async (t) => { const it = S.items.find((x) => x.id === t.dataset.id); if (!it) return; await putRec('items', { ...it, out: it.out === todayKey() ? '' : todayKey() }); render(); onlineSoon(); },
+  calc: (t) => {
+    const f = t.closest('form'), old = f && f.querySelector('[data-calc]'); if (old) return old.remove();
+    const box = document.createElement('div'); box.dataset.calc = t.dataset.for; box.style.cssText = 'display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.3rem';
+    box.innerHTML = ['7', '8', '9', '÷', '4', '5', '6', '×', '1', '2', '3', '−', 'C', '0', '.', '+', '⌫', '='].map((c) => `<button type="button" class="btn small" data-act="calc-k" data-k="${c}" style="${c === '=' ? 'grid-column:span 3;background:var(--ink);color:#fff' : ''}">${c}</button>`).join('');
+    document.getElementById(t.dataset.for).closest('.field').parentElement.after(box);
+  },
+  'calc-k': (t) => {
+    const inp = document.getElementById(t.closest('[data-calc]').dataset.calc), k = t.dataset.k;
+    inp.value = k === 'C' ? '' : k === '⌫' ? inp.value.slice(0, -1) : k === '=' ? calcEval(inp.value) : inp.value + k;
+    inp.dispatchEvent(new Event('input', { bubbles: true }));
+  },
+  'hub-sup': (t) => { if (!S.suppliers.some((x) => !x.del)) { toast(L('पहले सप्लायर जोड़ें', 'Add a supplier first')); return go('#/sup'); } openSheet({ type: 'supPick', k: t.dataset.k }); },
+  'sup-pick': (t) => openSheet({ type: 'stx', k: t.dataset.k, sid: t.dataset.id }),
+  'fixed-edit': () => openSheet({ type: 'fixed' }),
+  acct: (t) => { ASK.a = ''; ASK.q = ''; openSheet({ type: 'ask' }); askAI(t.dataset.q); },
   'xn-chip': (t) => { const i = document.getElementById('xn'); if (i) { i.value = t.dataset.v; i.focus(); } },
   'dbk-now': () => driveBackup(false),
   'dbk-list': async () => {
@@ -2904,12 +3020,13 @@ document.addEventListener('input', (ev) => {
   if (k === 'bcq') keep(C(), 'cq');
   if (k === 'iq') keep(S.ui, 'iq');
   if (k === 'stq') keep(S.ui, 'stq');
-  if (k === 'gc' || k === 'gm' || k === 'gp') {
-    S.galla[k === 'gc' ? 'counted' : k === 'gm' ? 'moved' : 'paytm'] = ev.target.value;
-    const g = dayCash(S.galla.key, S), c = S.galla.counted === '' ? null : toPaise(S.galla.counted);
-    $app.querySelector('[data-diff]').innerHTML = xs() ? xsTxt(S.galla.key, c, S.galla.paytm) : diffTxt(c === null ? null : c - g.expected);
+  if (k === 'gc' || k === 'gm' || k === 'gp' || k === 'gu') {
+    S.galla[{ gc: 'counted', gm: 'moved', gp: 'paytm', gu: 'upc' }[k]] = ev.target.value;
+    const g = dayCash(S.galla.key, S), c = S.galla.counted === '' ? null : toPaise(S.galla.counted), mv = S.galla.moved === '' ? null : toPaise(S.galla.moved);
+    $app.querySelector('[data-diff]').innerHTML = xs() ? xsTxt(S.galla.key, mv, S.galla.paytm) : diffTxt(c === null ? null : c - g.expected);
     const up = $app.querySelector('[data-upi]'); if (up) up.innerHTML = upiTxt(S.galla.key, S.galla.paytm);
-    $app.querySelector('[data-next]').innerHTML = nextTxt(c, S.galla.moved);
+    $app.querySelector('[data-next]').innerHTML = xs() ? upTxt(S.galla.key, S.galla.moved) : nextTxt(c, S.galla.moved);
+    const uc = $app.querySelector('[data-upc]'); if (uc) uc.innerHTML = upcTxt(S.galla.key, S.galla.moved, S.galla.upc);
   }
   if (k === 'note') S.entry.note = ev.target.value;
   if (k === 'date') S.entry.date = ev.target.value || todayStr();
