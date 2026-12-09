@@ -363,9 +363,12 @@ export async function posterImage(o) {
     });
     y += rows.length * rh + 60;
   } else {
-    font(ctx, 800, 110, true); const hl = wrap(ctx, o.title || L('ख़ास ऑफ़र', 'Special offer'), W - 2 * P);
-    y += 60; hl.slice(0, 4).forEach((l) => { text(ctx, l, W / 2, y, 'center', '#F4C46B'); y += 128; });
-    if (o.sub) { y += 20; font(ctx, 600, 54); wrap(ctx, o.sub, W - 2 * P - 40).slice(0, 5).forEach((l) => { text(ctx, l, W / 2, y, 'center', '#FFFFFF'); y += 72; }); }
+    font(ctx, 800, 110, true); const hl = wrap(ctx, o.title || L('ख़ास ऑफ़र', 'Special offer'), W - 2 * P).slice(0, 4);
+    font(ctx, 600, 54); const sl = o.sub ? wrap(ctx, o.sub, W - 2 * P - 40).slice(0, 5) : [];
+    const bh = hl.length * 128 + (sl.length ? 20 + sl.length * 72 : 0) + (o.valid ? 120 : 0);
+    y = Math.max(y + 60, Math.round((y + H - 230) / 2 - bh / 2) + 90); // ऑफ़र बीच में
+    font(ctx, 800, 110, true); hl.forEach((l) => { text(ctx, l, W / 2, y, 'center', '#F4C46B'); y += 128; });
+    if (sl.length) { y += 20; font(ctx, 600, 54); sl.forEach((l) => { text(ctx, l, W / 2, y, 'center', '#FFFFFF'); y += 72; }); }
     if (o.valid) { y += 40; round(ctx, W / 2 - 330, y - 62, 660, 92, 46, 'rgba(255,255,255,.16)'); font(ctx, 700, 42); text(ctx, o.valid, W / 2, y, 'center', '#FFFFFF'); y += 80; }
   }
   const fy = H - 230; ctx.fillStyle = 'rgba(0,0,0,.22)'; ctx.fillRect(0, fy, W, 230);
