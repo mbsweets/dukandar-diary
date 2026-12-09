@@ -1,6 +1,7 @@
 // दुकान की पहचान: लोगो बनाना, सिग्नेचर साफ़ करना, और लोगो-सिग्नेचर वाली बिल की फ़ोटो (canvas)।
 import { fmt } from './money.js';
 import { lineAmt, rateTxt } from './shop.js';
+import { drawQR } from './qr.js';
 
 const HEAD = "Baloo, 'Baloo 2', Mukta, 'Noto Sans Devanagari', sans-serif";
 const BODY = "Mukta, 'Noto Sans Devanagari', 'Nirmala UI', sans-serif";
@@ -149,25 +150,8 @@ export const BILL_THEMES = {
 };
 
 const W = 1080, P = 56, QX = 650, RX = 838;
-const fmtDate = (iso) => { const d = new Date(iso); return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}, ${d.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}`; };
-const qtyTxt = (q) => (Number.isInteger(q) ? String(q) : String(Math.round(q * 1000) / 1000));
-
-/**
- * बिल → PNG Blob.
- * o = { bill, shop: {name, owner, phone, addr, vpa}, cust: {name, phone}|null, bal (उधार के बाद कुल बाकी), logo, sign (dataURL), theme, en, sample }
- */
-export async function billImage(o) {
-  const T = BILL_THEMES[o.theme] || BILL_THEMES.maroon, b = o.bill, en = !!o.en, L = (h, e) => (en ? e : h);
-  const [, logo, sign] = await Promise.all([fontsReady(), loadImg(o.logo), loadImg(o.sign)]);
-  const mc = document.createElement('canvas').getContext('2d'), nameW = QX - 190 - P;
-  font(mc, 600, 32);
-  const est = 1700 + b.lines.reduce((h, l, i) => h + 110 + (l.sub ? 36 : 0) + (wrap(mc, `${i + 1}. ${l.name}`, nameW).length - 1) * 42, 0) + (sign ? 200 : 0);
-  const H = Math.min(15000, est);
-  const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
-  const ctx = cv.getContext('2d'); ctx.textBaseline = 'alphabetic';
-  ctx.fillStyle = '#FFFFFF'; ctx.fillRect(0, 0, W, H);
-
-  // ऊपर: दुकान
+/** फ़ोटो का ऊपरी हिस्सा: लोगो, दुकान का नाम, पता, फ़ोन, FSSAI। लौटाता है अगली y */
+function drawHead(ctx, T, o, logo, L) {
   const card = T.style === 'card', plain = T.style === 'plain';
   const inset = card ? 28 : 0, lx = P + inset, tx = logo ? lx + 182 : lx, tw = W - tx - P - inset;
   font(ctx, 700, 50, true); const nameL = wrap(ctx, o.shop.name, tw);
@@ -193,7 +177,30 @@ export async function billImage(o) {
   addrL.forEach((l) => { text(ctx, l, tx, y, 'left', T.headText); y += 40; });
   if (o.shop.phone) { text(ctx, L('फ़ोन: ', 'Phone: ') + o.shop.phone, tx, y, 'left', T.headText); y += 38; }
   if (o.shop.fssai) { font(ctx, 400, 26); text(ctx, 'FSSAI: ' + o.shop.fssai, tx, y, 'left', T.headText); }
-  y = hh + (T.stripe ? 10 : 0) + 34;
+  return hh + (T.stripe ? 10 : 0) + 34;
+
+}
+
+const fmtDate = (iso) => { const d = new Date(iso); return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}, ${d.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}`; };
+const qtyTxt = (q) => (Number.isInteger(q) ? String(q) : String(Math.round(q * 1000) / 1000));
+
+/**
+ * बिल → PNG Blob.
+ * o = { bill, shop: {name, owner, phone, addr, vpa}, cust: {name, phone}|null, bal (उधार के बाद कुल बाकी), logo, sign (dataURL), theme, en, sample }
+ */
+export async function billImage(o) {
+  const T = BILL_THEMES[o.theme] || BILL_THEMES.maroon, b = o.bill, en = !!o.en, L = (h, e) => (en ? e : h);
+  const [, logo, sign] = await Promise.all([fontsReady(), loadImg(o.logo), loadImg(o.sign)]);
+  const mc = document.createElement('canvas').getContext('2d'), nameW = QX - 190 - P;
+  font(mc, 600, 32);
+  const est = 1700 + (o.qr ? 340 : 0) + (b.disc ? 110 : 0) + b.lines.reduce((h, l, i) => h + 110 + (l.sub ? 36 : 0) + (wrap(mc, `${i + 1}. ${l.name}`, nameW).length - 1) * 42, 0) + (sign ? 200 : 0);
+  const H = Math.min(15000, est);
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const ctx = cv.getContext('2d'); ctx.textBaseline = 'alphabetic';
+  ctx.fillStyle = '#FFFFFF'; ctx.fillRect(0, 0, W, H);
+
+  let y = drawHead(ctx, T, o, logo, L);
+  const plain = T.style === 'plain';
 
   // बिल नं., तारीख़
   font(ctx, 700, 48, true); text(ctx, o.title || (o.sample ? L('बिल (नमूना)', 'Bill (sample)') : L('बिल', 'Bill')), P, y + 50, 'left', T.acc);
@@ -229,6 +236,10 @@ export async function billImage(o) {
 
   // कुल और भुगतान
   y += 30; const bx = W - P - 540;
+  if (b.disc) {
+    font(ctx, 600, 30); text(ctx, L('जोड़', 'Subtotal'), bx, y + 32, 'left', T.ink); text(ctx, fmt(b.sub), W - P, y + 32, 'right', T.ink); y += 52;
+    text(ctx, L('छूट', 'Discount'), bx, y + 32, 'left', '#2F6F4E'); text(ctx, '− ' + fmt(b.disc), W - P, y + 32, 'right', '#2F6F4E'); y += 58;
+  }
   font(ctx, 600, 26); text(ctx, `${b.lines.length} ${L('सामान', 'items')}`, P, y + 34, 'left', T.muted);
   font(ctx, 700, 38, true); text(ctx, L('कुल', 'Total'), bx, y + 36, 'left', T.ink);
   font(ctx, 800, 46, true); text(ctx, fmt(b.total), W - P, y + 38, 'right', T.ink); y += 66;
@@ -247,7 +258,8 @@ export async function billImage(o) {
     font(ctx, 700, 32, true); text(ctx, pl, bx, y + 54, 'left', ud ? '#A6332E' : '#2F6F4E'); y += 96;
   }
   if (b.pay === 'udhar' && Number.isFinite(o.bal)) { font(ctx, 600, 28); text(ctx, L('खाते में कुल बाकी: ', 'Total due in account: ') + fmt(o.bal), W - P, y + 30, 'right', '#A6332E'); y += 48; }
-  if (o.shop.vpa && b.pay !== 'cash') { font(ctx, 600, 27); text(ctx, 'UPI: ' + o.shop.vpa, W - P, y + 30, 'right', T.muted); y += 46; }
+  if (o.qr) y = qrBlock(ctx, T, y, o.qr, L);
+  else if (o.shop.vpa && b.pay !== 'cash') { font(ctx, 600, 27); text(ctx, 'UPI: ' + o.shop.vpa, W - P, y + 30, 'right', T.muted); y += 46; }
 
   // सिग्नेचर
   if (sign) {
@@ -266,6 +278,61 @@ export async function billImage(o) {
 
   const out = document.createElement('canvas'); out.width = W; out.height = Math.min(Math.ceil(y), H);
   out.getContext('2d').drawImage(cv, 0, 0);
+  return new Promise((res, rej) => out.toBlob((bl) => (bl ? res(bl) : rej(new Error('blob'))), 'image/png'));
+}
+
+/** UPI QR वाला डिब्बा: q = { link, amt, vpa } */
+function qrBlock(ctx, T, y, q, L) {
+  y += 24; const h = 300, qs = 256;
+  round(ctx, P, y, W - 2 * P, h, 22, T.soft, T.line);
+  drawQR(ctx, q.link, P + 22, y + 22, qs);
+  const tx = P + 22 + qs + 30;
+  font(ctx, 700, 34, true); text(ctx, L('स्कैन करके पैसे भेजें', 'Scan to pay'), tx, y + 70, 'left', T.acc);
+  if (q.amt > 0) { font(ctx, 800, 50, true); text(ctx, fmt(q.amt), tx, y + 136, 'left', T.ink); }
+  font(ctx, 600, 26); text(ctx, fit(ctx, 'UPI: ' + q.vpa, W - P - tx - 20), tx, y + 190, 'left', T.muted);
+  font(ctx, 400, 23); text(ctx, 'PhonePe · Google Pay · Paytm · BHIM', tx, y + 236, 'left', T.muted);
+  return y + h + 10;
+}
+
+/** ग्राहक के उधार खाते की फ़ोटो। o = { shop, cust: {name, phone}, rows: [{ at, kind, amt, note, after }] (पुराने→नए), carry, bal, logo, sign, theme, en, qr } */
+export async function statementImage(o) {
+  const T = BILL_THEMES[o.theme] || BILL_THEMES.maroon, en = !!o.en, L = (h, e) => (en ? e : h);
+  const [, logo, sign] = await Promise.all([fontsReady(), loadImg(o.logo), loadImg(o.sign)]);
+  const H = Math.min(15000, 1500 + o.rows.length * 96 + (o.qr ? 340 : 0) + (sign ? 200 : 0));
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const ctx = cv.getContext('2d'); ctx.textBaseline = 'alphabetic'; ctx.fillStyle = '#FFFFFF'; ctx.fillRect(0, 0, W, H);
+  let y = drawHead(ctx, T, o, logo, L);
+  font(ctx, 700, 46, true); text(ctx, L('उधार का हिसाब', 'Account statement'), P, y + 50, 'left', T.acc);
+  font(ctx, 400, 26); text(ctx, fmtDate(new Date().toISOString()), W - P, y + 50, 'right', T.muted); y += 86;
+  round(ctx, P, y, W - 2 * P, 118, 18, T.soft, T.line);
+  font(ctx, 600, 24); text(ctx, L('ग्राहक', 'Customer'), P + 26, y + 40, 'left', T.muted);
+  let phW = 0; if (o.cust.phone) { font(ctx, 400, 28); phW = ctx.measureText(o.cust.phone).width + 30; text(ctx, o.cust.phone, W - P - 26, y + 86, 'right', T.ink); }
+  font(ctx, 700, 36); text(ctx, fit(ctx, o.cust.name, W - 2 * P - 52 - phW), P + 26, y + 86, 'left', T.ink); y += 148;
+  const C1 = P, C2 = P + 150, C3 = 700, C4 = 860, C5 = W - P;
+  font(ctx, 700, 25);
+  text(ctx, L('तारीख़', 'Date'), C1, y + 30, 'left', T.acc); text(ctx, L('विवरण', 'Details'), C2, y + 30, 'left', T.acc);
+  text(ctx, L('उधार', 'Credit'), C3, y + 30, 'right', T.acc); text(ctx, L('जमा', 'Paid'), C4, y + 30, 'right', T.acc); text(ctx, L('बाकी', 'Balance'), C5, y + 30, 'right', T.acc);
+  ctx.fillStyle = T.acc; ctx.fillRect(P, y + 46, W - 2 * P, 3); y += 49;
+  const dm = (iso) => { const d = new Date(iso); return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`; };
+  if (o.carry) { y += 46; font(ctx, 600, 27); text(ctx, L('पिछला बाकी', 'Previous balance'), C2, y, 'left', T.muted); text(ctx, fmt(o.carry), C5, y, 'right', T.ink); y += 22; ctx.fillStyle = T.line; ctx.fillRect(P, y, W - 2 * P, 2); }
+  for (const r of o.rows) {
+    y += 46; font(ctx, 400, 26); text(ctx, dm(r.at), C1, y, 'left', T.muted);
+    font(ctx, 600, 27); text(ctx, fit(ctx, r.note || (r.kind === 'udhar' ? L('सामान', 'Goods') : L('पैसा मिला', 'Payment')), C3 - 150 - C2), C2, y, 'left', T.ink);
+    font(ctx, 700, 28); text(ctx, r.kind === 'udhar' ? fmt(r.amt) : '', C3, y, 'right', '#A6332E'); text(ctx, r.kind === 'jama' ? fmt(r.amt) : '', C4, y, 'right', '#2F6F4E');
+    font(ctx, 600, 27); text(ctx, fmt(r.after), C5, y, 'right', T.ink);
+    y += 22; ctx.fillStyle = T.line; ctx.fillRect(P, y, W - 2 * P, 2);
+  }
+  y += 30; const bx = W - P - 540, due = o.bal;
+  round(ctx, bx - 22, y, W - P - bx + 22, 92, 16, due > 0 ? '#F6E1DD' : '#E3F1E8');
+  font(ctx, 700, 36, true); text(ctx, due > 0 ? L('कुल बाकी', 'Total due') : due < 0 ? L('एडवांस जमा', 'Advance') : L('हिसाब बराबर ✓', 'Settled ✓'), bx, y + 60, 'left', due > 0 ? '#A6332E' : '#2F6F4E');
+  if (due) { font(ctx, 800, 44, true); text(ctx, fmt(Math.abs(due)), W - P - 22, y + 62, 'right', due > 0 ? '#A6332E' : '#2F6F4E'); }
+  y += 104;
+  if (o.qr) y = qrBlock(ctx, T, y, o.qr, L);
+  if (sign) { y += 20; const sw = 300, sh = 110, k = Math.min(sw / sign.width, sh / sign.height), sx = W - P - sw; ctx.drawImage(sign, sx + (sw - sign.width * k) / 2, y + (sh - sign.height * k), sign.width * k, sign.height * k); ctx.fillStyle = T.line; ctx.fillRect(sx, y + sh + 8, sw, 2); font(ctx, 600, 24); text(ctx, o.shop.owner || L('हस्ताक्षर', 'Signature'), sx + sw / 2, y + sh + 42, 'center', T.muted); y += sh + 56; }
+  y += 36; font(ctx, 700, 36, true); text(ctx, L('धन्यवाद — समय पर भुगतान के लिए आभार', 'Thank you for paying on time'), W / 2, y + 36, 'center', T.acc); y += 64;
+  font(ctx, 400, 22); text(ctx, L('दुकानदार डायरी ऐप से बना हिसाब', 'Made with Dukandar Diary app'), W / 2, y + 24, 'center', '#9A9AA2'); y += 44;
+  ctx.fillStyle = T.style === 'plain' ? '#111111' : T.head; ctx.fillRect(0, y, W, 16); y += 16;
+  const out = document.createElement('canvas'); out.width = W; out.height = Math.min(Math.ceil(y), H); out.getContext('2d').drawImage(cv, 0, 0);
   return new Promise((res, rej) => out.toBlob((bl) => (bl ? res(bl) : rej(new Error('blob'))), 'image/png'));
 }
 

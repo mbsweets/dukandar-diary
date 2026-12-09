@@ -117,6 +117,7 @@ export function billText(bill, { shop, phone, name, lang = 'hi' }) {
     '',
     ...lines,
     '',
+    ...(bill.disc ? [`${en ? 'Subtotal' : 'जोड़'}: ${fmt(bill.sub)}`, `${en ? 'Discount' : 'छूट'}: − ${fmt(bill.disc)}`] : []),
     `*${en ? 'Total' : 'कुल'}: ${fmt(bill.total)}* (${PAY[bill.pay][en ? 1 : 0]})`,
     en ? 'Thank you, visit again!' : 'धन्यवाद, फिर पधारें!'
   ].join('\n');

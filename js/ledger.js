@@ -90,7 +90,7 @@ export function filterRows(rows, { q = '', tab = 'all' } = {}) {
 /** UPI भुगतान लिंक (कोई भी UPI ऐप खोलता है)। */
 export function upiLink({ vpa, payee, paise, note }) {
   if (!vpa) return '';
-  const p = new URLSearchParams({ pa: vpa, pn: payee || '', cu: 'INR' });
+  const p = new URLSearchParams({ pa: vpa, ...(payee ? { pn: payee } : {}), cu: 'INR' });
   if (paise > 0) p.set('am', upiAmount(paise));
   if (note) p.set('tn', note);
   return 'upi://pay?' + p.toString();
