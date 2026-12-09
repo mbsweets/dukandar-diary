@@ -84,3 +84,14 @@ export const CATS = {
 };
 export const catOf = (k) => CATS[k] || CATS.other;
 export const unitsFor = (cat) => (catOf(cat).plate ? [...UNIT_LIST, 'प्लेट'] : UNIT_LIST);
+
+/** सप्लायर से माल: रेट लिस्ट + लिखी मात्रा → लाइनें और रकम। कैरेट वाला सामान: कैरेट × (1 कैरेट में कितने) + खुला */
+export function buyLines(items, input) {
+  const lines = [];
+  for (const it of items) {
+    const x = input[it.id] || {}, cr = Number(x.c) || 0, loose = Number(x.q) || 0, qty = it.cr > 0 ? cr * it.cr + loose : loose;
+    if (qty > 0) lines.push({ name: it.name, unit: it.unit, qty: Math.round(qty * 1000) / 1000, crates: it.cr > 0 ? cr : 0, rate: it.rate });
+  }
+  return { lines, amt: lines.reduce((t, l) => t + Math.round(l.qty * l.rate), 0) };
+}
+export const buyNote = (lines) => lines.map((l) => `${l.name} ${l.crates ? `${l.crates} कैरेट (${l.qty} ${l.unit})` : `${l.qty} ${l.unit}`}`).join(', ');

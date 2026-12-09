@@ -44,3 +44,11 @@ test('वितरक: कैरेट बाकी, कल जैसा, वस
   assert.deepEqual(collectList(shops, entries, now).map((x) => x.shop.id), ['a']); // हफ़्ता: 5 दिन, महीना: 20 दिन — अभी नहीं
   assert.deepEqual(collectList(shops, entries, new Date(at('2026-12-21')).getTime()).map((x) => x.shop.id), ['c', 'b', 'a']);
 });
+
+test('वितरक: कैरेट वाला दूध लीटर में — 1 कैरेट = 12 लीटर', () => {
+  const its = [{ id: 'rm', name: 'राज दूध', unit: 'लीटर', rate: 5800, co: 'rf', pk: 'crate', pp: 12 }];
+  const t = coTotals([{ q: { rm: 18 } }, { q: { rm: 12 } }], its, cos).rf;
+  assert.deepEqual([t.liters, t.crates, t.items[0].packs, t.items[0].full], [30, 3, 3, 36]);
+  assert.ok(coOrderText(t, '2026-12-10', 'X').includes('राज दूध: 30 लीटर → 3 कैरेट (36 लीटर)'));
+  assert.deepEqual(packsFor({ q: { rm: 18 } }, its), { rf: 2 });
+});

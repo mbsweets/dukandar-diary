@@ -36,7 +36,9 @@ with sync_playwright() as p:
         if pp: pg.fill('#ipp', pp)
         pg.click('.sheet button[type=submit]:not([data-next])'); pg.wait_for_timeout(150)
     item('अमृत ·', 'अमृत दूध', '60', unit='लीटर'); item('अमृत ·', 'अमृत दही 200g', '15', pp='12', pk='पैकेट')
-    item('राज फ्रेश ·', 'राज दूध 500ml', '29', pp='24', pk='कैरेट'); item('अन्य सामान', 'अमूल खोआ', '320', unit='kg')
+    item('राज फ्रेश ·', 'राज दूध 500ml', '29', pp='24', pk='कैरेट')
+    item('राज फ्रेश ·', 'राज खुला दूध', '58', unit='लीटर', pk='कैरेट'); item('अन्य सामान', 'अमूल खोआ', '320', unit='kg')
+    check('12 लीटर/कैरेट' in main(), 'कैरेट वाला दूध: ख़ाली छोड़ा तो 1 कैरेट = 12 लीटर')
     m = main(); check('अमृत · लीटर में' in m and 'राज फ्रेश · कैरेट में' in m and '12 पीस/पैकेट' in m and '24 पीस/कैरेट' in m and '₹60/लीटर' in m and 'अमूल खोआ' in m, 'दो कंपनी (लीटर/कैरेट), पैकेट वाला दही, अन्य सामान')
     pg.go_back(); pg.wait_for_selector('text=कंपनी और सामान'); pg.click('[data-act="wgo"]:has-text("आगे")'); pg.wait_for_selector('text=अपनी दुकानें')
     def shop(name, route, cyc):

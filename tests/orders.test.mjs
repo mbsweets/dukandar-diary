@@ -47,3 +47,13 @@ test('कैटेगरी: प्लेट सिर्फ़ खाने व
   assert.ok(unitsFor('nahi-hai').length === 5);
   for (const k in CATS) for (const [, u] of CATS[k].items) assert.ok(unitsFor(k).includes(u), k + ' ' + u);
 });
+
+import { buyLines, buyNote } from '../js/orders.js';
+test('सप्लायर से माल: कैरेट भरो, रकम अपने-आप', () => {
+  const items = [{ id: 'tm', name: 'TM 1 लीटर', unit: 'पैकेट', rate: 5600, cr: 12 }, { id: 'dh', name: 'दही 15 kg', unit: 'पीस', rate: 120000, cr: 0 }, { id: 'x', name: 'कुछ नहीं', unit: 'पीस', rate: 100 }];
+  const r = buyLines(items, { tm: { c: '5', q: '3' }, dh: { q: '2' } });
+  assert.deepEqual(r.lines.map((l) => [l.name, l.qty, l.crates]), [['TM 1 लीटर', 63, 5], ['दही 15 kg', 2, 0]]);
+  assert.equal(r.amt, 63 * 5600 + 2 * 120000);
+  assert.equal(buyNote(r.lines), 'TM 1 लीटर 5 कैरेट (63 पैकेट), दही 15 kg 2 पीस');
+  assert.equal(buyLines(items, {}).amt, 0);
+});
