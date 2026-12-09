@@ -55,6 +55,11 @@ with sync_playwright() as p:
     with pg.expect_file_chooser() as fc: pg.click('[data-act="mbi-pick"]')
     fc.value.set_files('/tmp/mb-backup.json'); pg.wait_for_selector('[data-act="mbi-go"]'); pg.click('[data-act="mbi-go"]'); pg.wait_for_selector('text=अब ये 3 काम')
     check(len(pg.evaluate(READ, 'entries')) == n_before and len(pg.evaluate(READ, 'customers')) == 3, 'दोबारा डालने पर कुछ दोहराया नहीं गया')
+    # "बैकअप फ़ाइल से वापस लाएँ" में MB की फ़ाइल डालें तो भी सही जगह
+    pg.goto(BASE + '#/more'); pg.wait_for_selector('[data-act="restore"]')
+    with pg.expect_file_chooser() as fc: pg.click('[data-act="restore"]')
+    fc.value.set_files('/tmp/mb-backup.json'); pg.wait_for_selector('[data-act="mbi-go"]')
+    check('#/mbimport' in pg.url, 'गलत बटन (बैकअप से वापस) में MB फ़ाइल डाली → अपने-आप "MB से हिसाब लाएँ" पर')
     # ऑनलाइन ऑर्डर: दिन/समय/लोकेशन + हालत
     pg.goto(BASE + '#/online'); pg.click('[data-act="cloud-login"]'); pg.wait_for_selector('[data-act="onl-start"]'); pg.click('[data-act="onl-start"]'); pg.wait_for_selector('.qr-big svg')
     pg.evaluate("""async (dd) => { const db = await new Promise((res) => { const r = indexedDB.open('dukandar-diary'); r.onsuccess = () => res(r.result); }); await new Promise((res) => { const t = db.transaction('kv', 'readwrite'); t.objectStore('kv').put({ k: 'oin', v: [{ id: 'w5', at: Date.now(), name: 'गीता', phone: '9333333333', mode: 'home', addr: 'वार्ड 1', when: 'परसों · शाम 5–8', dd, tm: '17:00', loc: '26.15420,85.89180', note: '', lines: [{ n: 'रसगुल्ला (किलो)', q: 1, u: 'kg', r: 32000, p: 1, a: 32000 }], total: 32000 }] }); t.oncomplete = res; }); db.close(); }""", d(2))
