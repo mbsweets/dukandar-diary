@@ -8,6 +8,7 @@ ROUTES = ['', 'khata', 'c/c1', 'entry', 'billnew', 'orders', 'o/o1', 'o/o2', 'on
           'fest', 'promises', 'scan', 'poster', 'notify', 'plan', 'brand', 'logo', 'stock', 'trash', 'collect', 'deliver', 'cos', 'dorder', 'soon', 'mbimport', 'setup']
 SKIP = {'cloud-logout', 'logout', 'wipe', 'reset-all', 'mbi-pick', 'pick-logo', 'restore', 'scan-pick', 'scan-cam', 'ask', 'ask-mic', 'entry-mic', 'print', 'bt-print'}
 bad = []
+pg_hash = lambda x: x.evaluate('location.hash')
 with sync_playwright() as p:
     b = p.chromium.launch(); ctx = b.new_context(viewport={'width': 390, 'height': 844}, locale='hi-IN'); ctx.add_init_script(MOCK)
     pg = ctx.new_page(); errs = []
@@ -47,6 +48,17 @@ with sync_playwright() as p:
     for t in ['#/khata', '#/orders', '#/galla']: pg.click(f'nav a.tab[href="{t}"]'); pg.wait_for_timeout(300)
     pg.evaluate('history.back()'); pg.wait_for_timeout(500)
     if pg.evaluate('location.hash') not in ('#/home', '#/'): bad.append('टैब बदलने के बाद बैक होम पर नहीं गया: ' + pg.evaluate('location.hash'))
+    # डबल बैक से बंद
+    c3 = b.new_context(viewport={'width': 390, 'height': 844}, locale='hi-IN'); c3.add_init_script(MOCK); q = c3.new_page(); q.goto(BASE); q.wait_for_selector('main'); q.evaluate(SEED); q.goto('about:blank'); q.goto(BASE + '#/home'); q.wait_for_selector('main'); q.wait_for_timeout(400)
+    q.evaluate('setTimeout(() => history.back(), 0)'); q.wait_for_timeout(400)
+    if 'फिर से बैक' not in q.inner_text('body') or 'index.html' not in q.url: bad.append('होम पर पहला बैक: सूचना नहीं आई / ऐप बंद हो गया')
+    q.wait_for_timeout(2300); q.evaluate('setTimeout(() => history.back(), 0)'); q.wait_for_timeout(400)
+    if 'index.html' not in q.url: bad.append('2 सेकंड बाद अकेला बैक दबाने से ऐप बंद हो गया (होना: सिर्फ़ सूचना)')
+    q.evaluate('setTimeout(() => history.back(), 0)'); q.wait_for_timeout(700)
+    if 'index.html' in q.url: bad.append('डबल बैक से ऐप बंद नहीं हुआ')
+    q = c3.new_page(); q.goto(BASE + '#/o/o1'); q.wait_for_selector('main'); q.wait_for_timeout(300); q.evaluate('setTimeout(() => history.back(), 0)'); q.wait_for_timeout(500)
+    if 'index.html' in q.url and pg_hash(q) not in ('#/home', '#/'): bad.append('घंटी/लिंक वाली स्क्रीन से बैक होम पर नहीं गया: ' + pg_hash(q))
+    if 'index.html' not in q.url: bad.append('स्क्रीन से एक बैक में ऐप बंद हो गया')
     b.close()
 print(f'स्क्रीन: {len(ROUTES)} · बटन जाँचे: {len(seen)} · खिड़कियाँ बैक से जाँचीं: {opened}')
 for x in bad: print('BAD', x)

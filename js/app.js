@@ -22,7 +22,7 @@ import { drawLogo2, drawIcon, variants, ICON_FOR } from './logogen.js';
 import { BILL_THEMES, LOGO_COLORS, LOGO_DESIGNS, defaultLetters, drawLogo, fontsReady, logoFromFile, signFromFile, trimCanvas, billImage, statementImage, posterImage, statusImage, shareFile } from './brand.js';
 import { festOn, upcoming, greetFor, QUOTES, quoteIndex } from './days.js';
 
-const VERSION = '1.7.0';
+const VERSION = '1.7.1';
 const DEF = { lang: 'hi', mode: 'full', shop: { name: '', owner: '', phone: '', vpa: '', addr: '', fssai: '' }, large: false, demo: false, onboarded: false, wa: true, billTheme: 'maroon', welcome: 0, cash: null, cat: '' };
 const S = { brand: { logo: '', sign: '', logoCfg: null }, set: structuredClone(DEF), customers: [], entries: [], items: [], bills: [], expenses: [], days: [], orders: [], suppliers: [], stx: [], drows: [], ui: { q: '', tab: 'all' }, entry: null, bill: null, galla: {}, sheet: null, pickMode: 'full' };
 const $app = document.getElementById('app');
@@ -166,6 +166,7 @@ const homeRoute = () => (S.set.mode === 'udhar' ? '#/khata' : '#/home');
 
 let lastRaw = null;
 function render() {
+  setTimeout(armGuard, 0);
   try { ordAlertSync(); } catch (e) { logErr('alert', e); }
   try { renderInner(); } catch (e) {
     logErr('render ' + location.hash, e);
@@ -3109,7 +3110,21 @@ document.getElementById('restore-file').addEventListener('change', async (ev) =>
   } catch (e) { toast(e.message || L('फ़ाइल नहीं पढ़ पाए', 'Could not read the file')); }
 });
 window.addEventListener('hashchange', () => { if (rec) rec.stop(); if (route().name !== 'galla') S.galla = {}; trackNav(); render(); });
-window.addEventListener('popstate', () => { SHEET_POP = false; if (S.sheet) hideSheet(); });
+// डबल बैक से ऐप बंद: होम पर एक "पहरा" entry रहती है — पहला बैक = सूचना, 2 सेकंड में दूसरा बैक = ऐप बंद
+const EXIT = { wait: false, t: 0 };
+const isHomeH = (x) => x === homeRoute() || x === '#/' || x === '#' || x === '';
+function armGuard() {
+  if (EXIT.wait || S.sheet || !S.set.onboarded || !isHomeH(location.hash) || (history.state && (history.state.ddGuard || history.state.ddSheet))) return;
+  history.pushState({ ddGuard: 1 }, '', location.hash || '#/');
+}
+window.addEventListener('popstate', (ev) => {
+  SHEET_POP = false;
+  if (S.sheet) return hideSheet();
+  if (S.set.onboarded && isHomeH(location.hash) && !(ev.state && (ev.state.ddGuard || ev.state.ddSheet))) {
+    EXIT.wait = true; clearTimeout(EXIT.t); toast(L('ऐप बंद करने के लिए फिर से बैक दबाएँ', 'Press back again to exit'));
+    EXIT.t = setTimeout(() => { EXIT.wait = false; armGuard(); }, 2000);
+  }
+});
 // नीचे के टैब: एक टैब से दूसरे पर जाने से history में ढेर न लगे — किसी भी टैब से बैक = होम, होम से बैक = ऐप बंद
 document.addEventListener('click', (ev) => {
   const a = ev.target.closest && ev.target.closest('a.tab'); if (!a || ev.defaultPrevented || ev.ctrlKey || ev.metaKey) return;
@@ -3129,6 +3144,8 @@ window.addEventListener('unhandledrejection', (e) => logErr('promise', e.reason)
 function hideSplash() { const sp = document.getElementById('splash'); if (sp) setTimeout(() => { sp.classList.add('out'); setTimeout(() => sp.remove(), 400); }, Math.max(0, 700 - performance.now())); }
 (async function start() {
   await load();
+  // घंटी/लिंक से सीधे किसी स्क्रीन पर खुले तो पहला बैक होम पर ले जाए, ऐप बंद न करे
+  try { const h0 = location.hash; if (S.set && S.set.onboarded && h0 && !isHomeH(h0) && !/^#\/(setup|welcome|mbimport)/.test(h0) && history.length <= 2) { history.replaceState(null, '', homeRoute()); history.pushState(null, '', h0); } } catch {}
   try { const kv = await db.all('kv'); const g = (k) => (kv.find((x) => x.k === k) || {}).v; NOTE.shown = g('shown') || []; NOTE.ack = g('ack') || NOTE.ack; CL.st = g('cloud') || null; PUSH.st = g('push') || null; ONL.list = Array.isArray(g('oin')) ? g('oin') : []; } catch (e) {}
   if (db.blocked) { hideSplash(); $app.innerHTML = `<main class="screen"><div class="card gold"><b>${L('ऐप नया हो रहा है', 'App is updating')}</b><p style="margin:.4rem 0 0">${L('दुकानदार डायरी किसी दूसरी टैब या खिड़की में भी खुली है। उसे बंद करके यह पेज फिर खोलें। आपका हिसाब सुरक्षित है।', 'Dukandar Diary is open in another tab. Close it and reopen this page. Your data is safe.')}</p></div></main>`; return; }
   S.pickMode = S.set.mode || 'full';
