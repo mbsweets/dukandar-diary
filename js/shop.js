@@ -54,6 +54,7 @@ export function dayIndex({ bills = [], entries = [], expenses = [], orders = [],
   // MB का नियम (set.ordUp): ऑर्डर का नकद (ऑनलाइन वाले छोड़कर) सीधे ऊपर वाले गल्ले में
   for (const o of orders) if (!o.del) for (const p of o.pays || []) if (p.mode !== 'khata') get(p.at)[p.mode === 'upi' ? 'upiOrder' : p.mode === 'up' || (set && set.ordUp && o.src !== 'web' && !p.k) ? 'upOrder' : 'cashOrder'] += p.amt;
   // रात को गल्ला गिनकर निकली बिना बिल वाली बिक्री (MB जैसा)
+  for (const x of days) for (const q of x.qs || []) if (!q.del) { const d = get(x.id + 'T12:00:00'); d[q.mode === 'upi' ? 'upiSales' : 'cashSales'] += q.amt; if (q.mode === 'up') d.upDirect += q.amt; }
   for (const x of days) if (x.closedAt && (x.xcash || x.xupi)) { const d = get(x.id + 'T12:00:00'); d.xcash += x.xcash || 0; d.xupi += x.xupi || 0; d.cashSales += x.xcash || 0; d.upiSales += x.xupi || 0; }
   // सप्लायर को दिया
   for (const t of stx) if (!t.del && t.kind === 'pay') get(t.at)[t.from === 'upper' ? 'supUpper' : t.from === 'upi' ? 'supUpi' : t.from === 'home' ? 'supHome' : 'supCash'] += t.amt;
@@ -96,6 +97,7 @@ export function upperBal(data) {
   const cash = data.cash ?? data.set?.cash ?? null, from = cash ? cash.day : '';
   let bal = cash ? cash.upper || 0 : 0;
   for (const x of data.days || []) if (x.closedAt && x.id >= from) bal += x.moved || 0;
+  for (const x of data.days || []) if (x.id >= from) for (const q of x.qs || []) if (!q.del && q.mode === 'up') bal += q.amt;
   for (const b of data.bills || []) if (!b.del && b.pay === 'up' && dayKey(b.at) >= from) bal += b.total;
   for (const e of data.entries || []) if (!e.del && e.kind === 'jama' && e.mode === 'up' && dayKey(e.at) >= from) bal += e.amt;
   for (const x of data.expenses || []) if (!x.del && dayKey(x.at) >= from) bal += x.kind === 'up-in' ? x.amt : x.kind === 'up-out' || x.from === 'upper' ? -x.amt : 0;

@@ -77,7 +77,7 @@ with sync_playwright() as p:
     pg.goto(BASE + '#/khata'); pg.wait_for_selector('#klist'); pg.wait_for_timeout(100)
     check('₹46' not in pg.inner_text('#klist'), 'रद्द बिल का उधार भी हटा')
     pg.reload(); pg.goto(BASE + '#/home'); pg.wait_for_selector('text=आज की बिक्री')
-    check('₹89' in pg.inner_text('.card.ink') and 'दिन बंद ✓' in pg.inner_text('.card.ink'), 'रीलोड के बाद होम पर बिक्री ₹89, दिन बंद')
+    check('₹89' in pg.inner_text('.card.ink') and '✓ दिन बंद' in pg.inner_text('.card.ink'), 'रीलोड के बाद होम पर बिक्री ₹89, दिन बंद')
     pg.goto(BASE + '#/trash'); pg.wait_for_timeout(150)
     check('बिल #2' in pg.inner_text('main'), 'रद्द बिल हटाई गई एंट्री में')
     pg.goto(BASE + '#/more'); pg.click('[data-act="set-mode"][data-k="udhar"]'); pg.goto(BASE + '#/bill'); pg.wait_for_timeout(150)

@@ -14,6 +14,10 @@ export function monthReport(month, st) {
     d.sales += b.total; d[k] += b.total; r.sales += b.total; r[k] += b.total; r.bills++;
     for (const l of b.lines) { const key = l.iid || l.name, x = items.get(key) || { name: l.name, unit: l.unit, qty: 0, amt: 0 }; x.qty += Number(l.qty); x.amt += lineAmt(l); items.set(key, x); }
   }
+  for (const x of st.days || []) if (x.id.startsWith(month)) for (const q of x.qs || []) {   // हाथ से लिखी रोज़ की बिक्री
+    const d = D.get(x.id); if (!d || q.del) continue; const k = q.mode === 'upi' ? 'upi' : 'cash';
+    d.sales += q.amt; d[k] += q.amt; r.sales += q.amt; r[k] += q.amt;
+  }
   for (const x of st.days || []) {   // रात को गल्ला गिनकर निकली बिना बिल वाली बिक्री
     if (!x.closedAt || !x.id.startsWith(month) || !(x.xcash || x.xupi)) continue;
     const d = D.get(x.id); if (!d) continue;

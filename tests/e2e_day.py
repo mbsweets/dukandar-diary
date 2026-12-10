@@ -84,6 +84,22 @@ with sync_playwright() as p:
     pg.goto(BASE + '#/s/s1'); pg.wait_for_selector('[data-act="stx-add"][data-k="pay"]'); pg.click('[data-act="stx-add"][data-k="pay"]'); pg.wait_for_selector('#ta'); pg.fill('#ta', '3000'); pg.click('form[data-form="stx"] button[type=submit]')
     pg.wait_for_selector('[data-act="confirm-yes"]'); check('₹500' in pg.inner_text('.sheet'), 'सप्लायर बाकी ₹2,500 पर ₹3,000 → "₹500 ज़्यादा" पूछा')
     pg.click('[data-act="confirm-yes"]'); pg.wait_for_timeout(500); check('एडवांस' in main() and '₹500' in main(), 'सप्लायर के पास ₹500 एडवांस')
+    # रोज़ की बिक्री लिखो (दिन बंद होने के बाद भी दोहराव नहीं)
+    import re
+    pg.goto(BASE + '#/'); pg.wait_for_selector('[data-act="qs-add"]'); hm = main()
+    check('ऊपर गल्ले में होना चाहिए' in hm and '✓ दिन बंद' in hm, 'होम: काउंटर गल्ले की जगह 🔝 ऊपर गल्ला, "✓ दिन बंद"')
+    up = lambda: int(re.search(r'🔝 ₹([\d,]+)', pg.inner_text('[data-act="gl-edit"]')).group(1).replace(',', ''))
+    def qs(amt, mode):
+        pg.click('[data-act="qs-add"]'); pg.wait_for_selector('#qa'); pg.fill('#qa', amt); pg.check(f'form[data-form="qsale"] input[name=mode][value={mode}]', force=True)
+        pg.click('form[data-form="qsale"] button[type=submit]'); pg.wait_for_timeout(400)
+    pg.goto(BASE + '#/galla'); pg.wait_for_selector('[data-act="gl-edit"]'); u0 = up()
+    qs('1000', 'cash'); qs('500', 'upi'); st = pg.inner_text('[data-act="gl-edit"]')
+    check('नकद ₹7,700' in st and 'UPI ₹2,100' in st and up() == u0, 'बंद दिन में काउंटर ₹1,000 + UPI ₹500 लिखा → नकद ₹7,700 वही; UPI = Paytm 3,000 − ऑर्डर/खाते का UPI 900 = ₹2,100 (दोहराव नहीं)')
+    qs('400', 'up'); st = pg.inner_text('[data-act="gl-edit"]')
+    check('नकद ₹8,100' in st and up() == u0 + 400, 'ऊपर ₹400 वाली बिक्री → नकद ₹8,100, ऊपर गल्ला +₹400')
+    pg.locator('[data-act="qs-open"]').first.click(); pg.wait_for_selector('[data-act="qs-del"]'); pg.click('[data-act="qs-del"]'); pg.wait_for_timeout(400)
+    check('नकद ₹8,100' in pg.inner_text('[data-act="gl-edit"]') and pg.locator('[data-act="qs-open"]').count() == 2, 'बिक्री हटाई → रात वाला हिसाब फिर से सही (नकद ₹8,100)')
+    pg.goto(BASE + '#/report'); pg.wait_for_selector('text=महीने की बचत'); check('₹10,200' in main(), 'रिपोर्ट में बिक्री ₹10,200 (8,100 + 2,100)')
     import datetime
     from zoneinfo import ZoneInfo
     FIRST = "(() => { const f = document.querySelector('form[data-form=close]'), h = document.querySelector('[data-act=hub-sup]'); return !!(f && h && (f.compareDocumentPosition(h) & Node.DOCUMENT_POSITION_FOLLOWING)); })()"
