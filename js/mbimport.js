@@ -82,7 +82,7 @@ export function mbDaily(st, sups, skip = () => false) {
     const r = OP.get(d) || { k: 0, u: 0 }; if (m === 'u') r.u += a; else if (p.g !== 'up') r.k += a; OP.set(d, r);
   }
   for (const e of arr(st.daily)) {
-    const d = String(e.d || ''); if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || skip(d)) continue;
+    const d = String(e.d || ''); if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) continue; const sd = skip(d, 'day'), se = skip(d, 'exp'), st2 = skip(d, 'stx');
     const X = mbExList(e), at = d + 'T12:00:00', op = OP.get(d) || { k: 0, u: 0 };
     const expG = X.filter((x) => x.g).reduce((t, x) => t + x.v, 0) + okv(e.sm).filter((m) => m.pm === 'g').reduce((t, m) => t + Number(m.v), 0);
     // MB जैसी नकद बिक्री (ऊपर रखे नोट) — ऑर्डर का पैसा डायरी में अलग दिखता है, इसलिए वो हिस्सा घटाया
@@ -90,11 +90,14 @@ export function mbDaily(st, sups, skip = () => false) {
     const cash = Math.max(0, r2(cash0 - op.k)), upi = Math.max(0, r2((Number(e.upi) || 0) - op.u)), qs = [];
     if (cash > 0) qs.push({ id: `mb-qc-${d}`, at, amt: P(cash), mode: 'cash', note: 'MB से' });
     if (upi > 0) qs.push({ id: `mb-qu-${d}`, at, amt: P(upi), mode: 'upi', note: 'MB से' });
-    out.days.push({ id: d, qs, closedAt: d + 'T21:00:00', src: 'mb' });
+    if (!sd) out.days.push({ id: d, qs, closedAt: d + 'T21:00:00', src: 'mb' });
+    if (!se) {
     X.forEach((x, i) => out.expenses.push({ id: `mb-x-${d}-${i}`, at, amt: P(x.v), note: x.n.slice(0, 60), kind: 'shop', from: x.g ? 'upper' : 'upi', src: 'mb' }));
     okv(e.hm).forEach((h, i) => out.expenses.push({ id: `mb-h-${d}-${i}`, at, amt: P(h.v), note: String(h.n || 'घर के लिए').slice(0, 60), kind: 'home', from: 'upper', src: 'mb' }));
     if (Number(e.out) > 0) out.expenses.push({ id: `mb-out-${d}`, at, amt: P(e.out), note: 'MB: निकाला', kind: 'up-out', src: 'mb' });
     if (Number(e.gin) > 0) out.expenses.push({ id: `mb-in-${d}`, at, amt: P(e.gin), note: 'MB: घर/बैंक से डाला', kind: 'up-in', src: 'mb' });
+    }
+    if (st2) continue;
     okv(e.sm).forEach((m, i) => {
       if (!sups.has(m.s)) return;
       out.stx.push({ id: `mb-sm-${d}-${i}`, sid: 'mb-' + m.s, kind: 'buy', amt: P(m.v), note: String(m.n || '').slice(0, 60), at, src: 'mb' });
