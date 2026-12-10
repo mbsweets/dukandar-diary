@@ -148,3 +148,14 @@ test('बोली: English में लिखा ग्राहक हिं�
   assert.equal(matchCustomer('रोहित', [{ id: 'a', name: 'Rohit' }, { id: 'b', name: 'Rohit Kumar' }])?.id, 'a');
   assert.equal(matchCustomer('रमेश', [{ id: 'a', name: 'Ramesh Yadav' }, { id: 'b', name: 'Ramesh Singh' }]), null);
 });
+
+test('बोलकर लिखो: हिंदी में बोला, English में लिखा नाम मिले', async () => {
+  const { parseSpeech } = await import('../js/voice.js');
+  const C = [{ id: 1, name: 'Gadi wala' }, { id: 2, name: 'Champa Devi' }, { id: 3, name: 'Krishna' }, { id: 4, name: 'Ramesh' }, { id: 5, name: 'Suresh' }];
+  const who = (t) => (C.find((c) => c.id === parseSpeech(t, C).cid) || {}).name || null;
+  assert.equal(who('गाड़ी वाला को 250 उधार'), 'Gadi wala');
+  assert.equal(who('चंपा देवी को 50'), 'Champa Devi');
+  assert.equal(who('कृष्णा को 30 उधार'), 'Krishna');
+  assert.equal(who('सुरेश को 20'), 'Suresh');
+  assert.equal(who('महेश को 9'), null);
+});

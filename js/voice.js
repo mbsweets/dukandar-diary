@@ -1,6 +1,6 @@
 // बोली गई बात से एंट्री: "रमेश को 250 का उधार", "सुनीता ने ढाई सौ जमा किए"।
 // ऑफ़लाइन, बिना AI — सिर्फ़ नियम। शक हो तो खाली छोड़ता है, दुकानदार भर देता है।
-import { skel, skelFirst } from './names.js';
+import { skel, skelFirst, skelNear } from './names.js';
 
 const UNITS = {
   'एक': 1, 'दो': 2, 'तीन': 3, 'चार': 4, 'पाँच': 5, 'पांच': 5, 'छह': 6, 'छः': 6, 'छे': 6, 'सात': 7, 'आठ': 8, 'नौ': 9,
@@ -58,6 +58,8 @@ export function matchCustomer(spoken, customers) {
     else if (sk.length >= 2 && (sk.startsWith(ck) || ck.startsWith(sk))) sc = 72;
     else if (s.includes(first) || first === s.split(/\s+/)[0]) sc = 60;
     else if (sf.length >= 2 && sf === cf) sc = 60;
+    else if (skelNear(sk, ck)) sc = 65;   // English में लिखा, हिंदी में बोला: "गाड़ी वाला" ↔ "Gadi wala"
+    else if (skelNear(sf, cf) || skelNear(sk, cf)) sc = 60;
     if (sc > score) { score = sc; best = c; tie = false; } else if (sc && sc === score) tie = true;
   }
   return score >= 60 && !tie ? best : null;
