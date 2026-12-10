@@ -68,6 +68,17 @@ with sync_playwright() as p:
     pg.keyboard.press('Escape'); pg.goto(BASE + '#/report?y=' + pg.evaluate("String(new Date().getFullYear())")); pg.wait_for_selector('text=साल की रिपोर्ट')
     pg.fill('input[name=a]', pg.evaluate("new Date().toISOString().slice(0,8)+'01'")); pg.click('form[data-form="rng"] button[type=submit]'); pg.wait_for_timeout(300)
     check('₹10,500' in main(), 'साल की रिपोर्ट + तारीख़ से तारीख़: बिक्री ₹10,500')
+    pg.goto(BASE + '#/galla'); pg.wait_for_selector('[data-act="gl-edit"]')
+    tx = pg.inner_text('[data-act="gl-edit"]'); check('दिन बंद' in tx and '₹7,700' in tx and '₹14,000' in tx, 'दिन बंद के बाद सबसे ऊपर पट्टी: नकद ₹7,700 · ऊपर ₹14,000')
+    check('पहले से 🔝 ऊपर गल्ला चुना रहे' in main(), 'बटन का नया साफ़ नाम')
+    import datetime
+    from zoneinfo import ZoneInfo
+    FIRST = "(() => { const f = document.querySelector('form[data-form=close]'), h = document.querySelector('[data-act=hub-sup]'); return !!(f && h && (f.compareDocumentPosition(h) & Node.DOCUMENT_POSITION_FOLLOWING)); })()"
+    for hh, want, name in [(20, True, 'रात 8:45: "दिन बंद करें" सबसे ऊपर, बाकी नीचे'), (14, False, 'दोपहर 2:45: "आज क्या हुआ" ऊपर, दिन बंद नीचे')]:
+        c2 = b.new_context(viewport={'width': 390, 'height': 844}, locale='hi-IN', timezone_id='Asia/Kolkata'); c2.add_init_script(MOCK); p2 = c2.new_page()
+        p2.clock.set_fixed_time(datetime.datetime.now(ZoneInfo('Asia/Kolkata')).replace(hour=hh, minute=45))
+        p2.goto(BASE); p2.wait_for_selector('main'); p2.evaluate(SEED); p2.goto(BASE + '#/galla'); p2.reload(); p2.wait_for_selector('form[data-form="close"]')
+        check(p2.evaluate(FIRST) == want, name); c2.close()
     check(not errs, 'कोई JS एरर नहीं: ' + '; '.join(errs[:3]))
     b.close()
 print(f'\nसब ठीक: {ok}')

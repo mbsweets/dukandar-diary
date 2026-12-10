@@ -22,7 +22,7 @@ import { drawLogo2, drawIcon, variants, ICON_FOR } from './logogen.js';
 import { BILL_THEMES, LOGO_COLORS, LOGO_DESIGNS, defaultLetters, drawLogo, fontsReady, logoFromFile, signFromFile, trimCanvas, billImage, statementImage, posterImage, statusImage, shareFile } from './brand.js';
 import { festOn, upcoming, greetFor, QUOTES, quoteIndex } from './days.js';
 
-const VERSION = '1.5.0';
+const VERSION = '1.5.1';
 const DEF = { lang: 'hi', mode: 'full', shop: { name: '', owner: '', phone: '', vpa: '', addr: '', fssai: '' }, large: false, demo: false, onboarded: false, wa: true, billTheme: 'maroon', welcome: 0, cash: null, cat: '' };
 const S = { brand: { logo: '', sign: '', logoCfg: null }, set: structuredClone(DEF), customers: [], entries: [], items: [], bills: [], expenses: [], days: [], orders: [], suppliers: [], stx: [], drows: [], ui: { q: '', tab: 'all' }, entry: null, bill: null, galla: {}, sheet: null, pickMode: 'full' };
 const $app = document.getElementById('app');
@@ -507,7 +507,17 @@ function vGalla(r) {
   const counted = st.counted === '' ? null : toPaise(st.counted);
   const row = (t, v, cls = '') => `<div class="sumrow"><span>${t}</span><b class="${cls}">${v}</b></div>`;
   const X2 = X.filter((x) => x.kind === 'shop' || x.kind === 'home' || !x.kind), UP = X.filter((x) => x.kind === 'up-in' || x.kind === 'up-out');
-  return `<main class="screen"><h1 class="h1">${L('हिसाब', 'Accounts')}</h1>${hisabNav('g')}${dayNav('#/galla', key)}${key === todayKey() ? hubCard(key) : ''}
+  const night = xs() && key === todayKey() && new Date().getHours() >= 20 && !g.closed;   // रात 8 के बाद "दिन बंद करें" सबसे ऊपर
+  const closeCard = `<div class="card ${g.closed ? 'got' : 'gold'}"><b>${g.closed ? L('दिन बंद हो गया ✓', 'Day closed ✓') : L('दिन बंद करें', 'Close the day')}</b>
+  <form data-form="close" style="display:flex;flex-direction:column;gap:.6rem;margin-top:.5rem">
+  ${xs() ? xsForm(key, S.galla) : `<div><label class="lbl" for="gc">${L('गल्ला गिनकर लिखें', 'Count the drawer and enter')}</label><div class="field"><span class="muted">₹</span><input id="gc" name="counted" data-in="gc" inputmode="decimal" maxlength="9" value="${esc(st.counted)}" placeholder="0"></div></div>
+  <p data-diff style="margin:0;font-weight:700">${xs() ? xsTxt(key, counted, st.paytm) : diffTxt(counted === null ? null : counted - g.expected)}</p>
+  ${xs() ? `<div><label class="lbl" for="gp">${L('आज UPI / Paytm में कुल कितना आया? (Paytm ऐप में देखकर)', 'Total UPI / Paytm received today? (from the Paytm app)')}</label><div class="field"><span class="muted">₹</span><input id="gp" name="paytm" data-in="gp" inputmode="decimal" maxlength="9" value="${esc(st.paytm || '')}" placeholder="${L('ज़रूरी नहीं', 'Optional')}"></div></div><p data-upi style="margin:0;font-weight:600">${upiTxt(key, st.paytm)}</p>` : ''}
+  <div><label class="lbl" for="gm">${L('इसमें से ऊपर वाले गल्ले में रखा (ज़रूरी नहीं)', 'Of this, moved aside (optional)')}</label><div class="field"><span class="muted">₹</span><input id="gm" name="moved" data-in="gm" inputmode="decimal" maxlength="9" value="${esc(st.moved)}" placeholder="0"></div></div>
+  <p class="sub" data-next style="margin:0">${nextTxt(counted, st.moved)}</p>`}<p class="due" data-err style="margin:0;font-weight:600"></p>
+  <button class="btn ${g.closed ? '' : 'primary'} block" type="submit">${g.closed ? L('बदलाव सेव करें', 'Save changes') : L('दिन बंद करें', 'Close day')}</button></form></div>`;
+  const strip = xs() && key === todayKey() && g.closed ? `<div class="card got" style="padding:.6rem .8rem"><button type="button" data-act="gl-edit" style="all:unset;display:flex;width:100%;justify-content:space-between;align-items:center;gap:.5rem;cursor:pointer"><span>✓ <b>${L('दिन बंद', 'Day closed')}</b> · ${L('नकद', 'Cash')} ${fmt(g.cashSales)} · UPI ${fmt(g.upiSales)} · 🔝 ${fmt(upperBal(S))}</span><span class="sub">${L('बदलें', 'Edit')}</span></button></div>` : '';
+  return `<main class="screen"><h1 class="h1">${L('हिसाब', 'Accounts')}</h1>${hisabNav('g')}${dayNav('#/galla', key)}${night ? closeCard : strip}${key === todayKey() ? hubCard(key) : ''}
   ${g.noBase ? `<div class="card gold"><b>${L('पहले एक बार अभी का पैसा लिखें', 'First, enter your cash in hand once')}</b><p style="margin:.3rem 0 .6rem;font-size:.92rem">${L('गल्ला गिनकर लिखें — तभी रोज़ का हिसाब बराबर मिलेगा।', 'Count the drawer and enter it, so the daily total matches.')}</p><button class="btn primary block" data-act="cash-open">${L('गल्ले का पैसा लिखें', 'Enter cash in hand')}</button></div>` : ''}
   ${xs() ? xsDayCard(g) : `<div class="card"><div class="sumrow" style="align-items:center"><span>${L('सुबह गल्ले में', 'Opening cash')}</span><button class="btn small" data-act="open-edit">${g.noBase ? L('— लिखें', '— set') : fmt(g.opening)} ✎</button></div>
   ${row('+ ' + L('नकद बिक्री', 'Cash sales') + (g.xcash ? ` <span class="sub">(${L('बिना बिल', 'unbilled')} ${fmt(g.xcash)})</span>` : ''), fmt(g.cashSales), 'got')}${row('+ ' + L('उधार वसूली (नकद)', 'Credit collected (cash)'), fmt(g.cashCollect), 'got')}${g.cashOrder ? row('+ ' + L('ऑर्डर का पैसा (नकद)', 'Order payments (cash)'), fmt(g.cashOrder), 'got') : ''}
@@ -523,17 +533,10 @@ function vGalla(r) {
   ${UP.length ? `<div class="list" style="margin-top:.5rem">${UP.map((x) => `<button class="item" data-act="exp-open" data-id="${esc(x.id)}"><span class="grow"><span class="name" style="display:block">${esc(x.note || (x.kind === 'up-in' ? L('डाला', 'Put in') : L('निकाला', 'Took out')))}</span><span class="sub">${timeOf(x.at)}</span></span><b class="num ${x.kind === 'up-in' ? 'got' : 'due'}">${x.kind === 'up-in' ? '+' : '−'} ${fmt(x.amt)}</b></button>`).join('')}</div>` : ''}
   ${g.moved && g.closed ? `<div class="sub" style="margin-top:.4rem">${L('आज दिन बंद पर ऊपर रखा', 'Moved up at close today')}: ${fmt(g.moved)}</div>` : ''}</div>
   ${g.upOrder ? `<div class="card">${row(L('ऑर्डर का नकद → ऊपर वाले गल्ले में', 'Order cash → kept-aside'), fmt(g.upOrder))}</div>` : ''}
-  <div class="card ${g.closed ? 'got' : 'gold'}"><b>${g.closed ? L('दिन बंद हो गया ✓', 'Day closed ✓') : L('दिन बंद करें', 'Close the day')}</b>
-  <form data-form="close" style="display:flex;flex-direction:column;gap:.6rem;margin-top:.5rem">
-  ${xs() ? xsForm(key, S.galla) : `<div><label class="lbl" for="gc">${L('गल्ला गिनकर लिखें', 'Count the drawer and enter')}</label><div class="field"><span class="muted">₹</span><input id="gc" name="counted" data-in="gc" inputmode="decimal" maxlength="9" value="${esc(st.counted)}" placeholder="0"></div></div>
-  <p data-diff style="margin:0;font-weight:700">${xs() ? xsTxt(key, counted, st.paytm) : diffTxt(counted === null ? null : counted - g.expected)}</p>
-  ${xs() ? `<div><label class="lbl" for="gp">${L('आज UPI / Paytm में कुल कितना आया? (Paytm ऐप में देखकर)', 'Total UPI / Paytm received today? (from the Paytm app)')}</label><div class="field"><span class="muted">₹</span><input id="gp" name="paytm" data-in="gp" inputmode="decimal" maxlength="9" value="${esc(st.paytm || '')}" placeholder="${L('ज़रूरी नहीं', 'Optional')}"></div></div><p data-upi style="margin:0;font-weight:600">${upiTxt(key, st.paytm)}</p>` : ''}
-  <div><label class="lbl" for="gm">${L('इसमें से ऊपर वाले गल्ले में रखा (ज़रूरी नहीं)', 'Of this, moved aside (optional)')}</label><div class="field"><span class="muted">₹</span><input id="gm" name="moved" data-in="gm" inputmode="decimal" maxlength="9" value="${esc(st.moved)}" placeholder="0"></div></div>
-  <p class="sub" data-next style="margin:0">${nextTxt(counted, st.moved)}</p>`}<p class="due" data-err style="margin:0;font-weight:600"></p>
-  <button class="btn ${g.closed ? '' : 'primary'} block" type="submit">${g.closed ? L('बदलाव सेव करें', 'Save changes') : L('दिन बंद करें', 'Close day')}</button></form></div>
+  ${night ? '' : closeCard}
   <div class="card"><b>${L('गल्ले के नियम', 'Drawer rules')}</b>
   <div class="row between" style="padding:.35rem 0;gap:.6rem"><span style="font-size:.93rem">${L('बिना बिल वाली बिक्री रात को गल्ला गिनकर निकालें (MB जैसा)', 'Work out unbilled sales from the night count (MB style)')}</span><button class="toggle ${xs() ? 'on' : ''}" data-act="gl-set" data-k="xsale" aria-pressed="${xs()}" aria-label="${L('बिना बिल वाली बिक्री', 'Unbilled sales')}"></button></div>
-  <div class="row between" style="padding:.35rem 0;gap:.6rem"><span style="font-size:.93rem">${L('ऑर्डर का नकद पैसा ऊपर वाले गल्ले में (ऑनलाइन वाले छोड़कर)', 'Order cash goes to the kept-aside drawer (except online)')}</span><button class="toggle ${S.set.ordUp ? 'on' : ''}" data-act="gl-set" data-k="ordUp" aria-pressed="${!!S.set.ordUp}" aria-label="${L('ऑर्डर का नकद ऊपर', 'Order cash aside')}"></button></div></div></main>`;
+  <div class="row between" style="padding:.35rem 0;gap:.6rem"><span style="font-size:.93rem">${L('ऑर्डर का पैसा लेते समय पहले से 🔝 ऊपर गल्ला चुना रहे', 'Pre-select 🔝 kept-aside when taking order money')}</span><button class="toggle ${S.set.ordUp ? 'on' : ''}" data-act="gl-set" data-k="ordUp" aria-pressed="${!!S.set.ordUp}" aria-label="${L('ऑर्डर का नकद ऊपर', 'Order cash aside')}"></button></div></div></main>`;
 }
 
 // ---------- दुकान की पहचान, पहली बार का सेटअप, लोगो मेकर ----------
@@ -2680,6 +2683,7 @@ const ACT = {
   'sup-pick': (t) => openSheet({ type: 'stx', k: t.dataset.k, sid: t.dataset.id }),
   'fixed-edit': () => openSheet({ type: 'fixed' }),
   acct: (t) => { ASK.a = ''; ASK.q = ''; openSheet({ type: 'ask' }); askAI(t.dataset.q); },
+  'gl-edit': () => { const f = document.querySelector('form[data-form="close"]'); if (f) { f.scrollIntoView({ behavior: 'smooth', block: 'center' }); const i = document.getElementById('gm'); if (i) setTimeout(() => i.focus(), 300); } },
   'xn-chip': (t) => { const i = document.getElementById('xn'); if (i) { i.value = t.dataset.v; i.focus(); } },
   'dbk-now': () => driveBackup(false),
   'dbk-list': async () => {
