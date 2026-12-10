@@ -22,7 +22,7 @@ MB = {
   'khata': {'parties': [{'id': 'k1', 'name': 'राम', 'phone': '9123456789'}, {'id': 'k2', 'name': 'मोहन', 'phone': ''}],
             'entries': [{'id': 'e1', 'partyId': 'k1', 'type': 'u', 'amount': 500, 'date': d(-40)}, {'id': 'e2', 'partyId': 'k1', 'type': 'j', 'amount': 200.5, 'date': d(-30), 'note': 'PhonePe'}, {'id': 'e3', 'partyId': 'k2', 'type': 'u', 'amount': 120, 'date': d(-20)}]},
   'sup': [{'id': 'amrit', 'n': 'अमृत डेयरी', 'on': True, 'it': [{'id': 's1', 'n': 'दूध', 'u': 'लीटर', 'r': 56, 'cr': 12}]}],
-  'daily': [{'d': d(-5), 'sm': [{'s': 'amrit', 'v': 1000, 'pm': ''}], 'sp': [{'s': 'amrit', 'v': 400}]}],
+  'daily': [{'d': d(-5), 'gm': 1, 'gc': 1500, 'upi': 700, 'xe': [{'b': 'gas', 'v': 200, 'pm': 'g'}], 'hm': [{'n': 'राशन', 'v': 300}], 'sm': [{'s': 'amrit', 'v': 1000, 'pm': ''}], 'sp': [{'s': 'amrit', 'v': 400}]}],
   'loyal': {'m': [{'id': 'm1', 'name': 'राम', 'phone': '9123456789'}], 'b': [{'m': 'm1', 't': ms(d(-10)), 'p': 12}]}
 }
 open('/tmp/mb-backup.json', 'w').write(json.dumps(MB, ensure_ascii=False))
@@ -61,10 +61,17 @@ with sync_playwright() as p:
     pg.fill('#gp', '300'); pg.wait_for_timeout(150)
     check('बिना बिल की UPI बिक्री: ₹300' in pg.inner_text('[data-upi]'), 'Paytm ₹300 → बिना बिल की UPI बिक्री ₹300')
     pg.click('form[data-form="close"] button[type=submit]'); pg.wait_for_selector('text=दिन बंद हो गया ✓')
-    dy = [x for x in pg.evaluate(READ, 'days') if x.get('closedAt')][0]
+    dy = [x for x in pg.evaluate(READ, 'days') if x.get('closedAt') and x.get('src') != 'mb'][0]
     check(dy['xcash'] == A * 100 and dy['xupi'] == 30000 and dy['moved'] == 250000, 'दिन बंद: नकद/UPI बिक्री और ऊपर रखे नोट सेव')
     pg.goto(BASE + '#/report'); pg.wait_for_selector('main h1')
     check(f'₹{A + 300:,}'.replace(',', ',') in body() or f'₹{A + 300}' in body(), 'रिपोर्ट की बिक्री में भी जुड़ी')
+    mbd = [x for x in pg.evaluate(READ, 'days') if x.get('src') == 'mb']
+    qs = {q['mode']: q['amt'] for q in (mbd[0]['qs'] if mbd else [])}
+    check(len(mbd) == 1 and qs.get('cash') == 150000 and qs.get('upi') == 70000, 'MB के दिन की बिक्री आई: नकद ₹1,500 · UPI ₹700')
+    ex = [x for x in pg.evaluate(READ, 'expenses') if x.get('src') == 'mb']
+    check(sorted((x['kind'], x['amt']) for x in ex) == [('home', 30000), ('shop', 20000)], 'MB का खर्च (गैस ₹200) और घर (राशन ₹300) आया')
+    sx = [x for x in pg.evaluate(READ, 'stx') if x['sid'] == 'mb-amrit' and not x.get('del')]
+    check(sum(x['amt'] if x['kind'] == 'buy' else -x['amt'] for x in sx) == 60000 and any(x['id'].startswith('mb-sm-') for x in sx), 'सप्लायर का पूरा इतिहास आया, बाकी ₹600 वही')
     # दोबारा डालना = कोई दोहराव नहीं
     n_before = len(pg.evaluate(READ, 'entries'))
     pg.goto(BASE + '#/mbimport'); pg.reload(); pg.wait_for_selector('[data-act="mbi-pick"]')

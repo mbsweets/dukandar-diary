@@ -57,7 +57,55 @@ export function mbPoints(bills, mid, today, days = 365) {
  * st = MB का state (बैकअप फ़ाइल)। लौटाता है { customers, entries, items, orders, suppliers, stx, shop, loyalOn, mb (MB के कुल), skipped }
  * id: हर रिकॉर्ड का id 'mb-' से शुरू — दोबारा डालें तो दोहराव नहीं, बस बदल जाता है।
  */
-export function mbToDD(st, { today, milk = MB_MILK, now = new Date().toISOString() } = {}) {
+// MB के रोज़ के हिसाब (st.daily) से: हर दिन की बिक्री, खर्च, घर, निकाला/डाला, सप्लायर का माल/चुकाया
+const EXN = { milk: 'दूध · दही · पनीर', sweet: 'मिठाई (बाहर से)', snack: 'नमकीन-स्नैक्स', cold: 'कोल्ड ड्रिंक', cake: 'केक (बाहर से)', raw: 'बनाने का कच्चा सामान', gas: 'गैस', pack: 'डिब्बा · थैली · कप · प्लेट' };
+const FROM = { g: 'upper', u: 'upi', h: 'home' };
+const okv = (a) => arr(a).filter((x) => Number(x.v) > 0);
+function mbExList(e) {
+  const L = [], ex = e.ex && typeof e.ex === 'object' && !Array.isArray(e.ex) ? e.ex : {};
+  for (const [k, x] of Object.entries(ex)) if (x && Number(x.v) > 0) L.push({ n: EXN[k] || k, v: Number(x.v), g: x.g !== false });
+  for (const o of okv(e.exo)) L.push({ n: String(o.n || 'अन्य'), v: Number(o.v), g: o.g !== false });
+  for (const x of okv(e.xe)) L.push({ n: (x.b && x.b !== 'other' ? EXN[x.b] || x.b : x.n || 'अन्य') + (x.nt ? ' · ' + x.nt : ''), v: Number(x.v), g: (x.pm || 'g') === 'g' });
+  return L;
+}
+function mbPayMode(p) {
+  if (p.m === 'u' || p.m === 'c') return p.m;
+  const nt = String(p.note || ''), mo = /^ऑनलाइन ऑर्डर — (.+)$/.exec(nt);
+  if (mo) return /upi/i.test(mo[1]) ? 'u' : 'c';
+  return / adjust$|उधार|khata/i.test(nt) ? 'x' : 'c';
+}
+export function mbDaily(st, sups, skip = () => false) {
+  const out = { days: [], expenses: [], stx: [] }, OP = new Map();
+  for (const o of arr(st.orders)) if (!o.cancelled) for (const p of arr(o.payments)) {
+    const a = Number(p.amount) || 0, d = String(p.date || '').slice(0, 10), m = mbPayMode(p);
+    if (a <= 0 || m === 'x' || !d) continue;
+    const r = OP.get(d) || { k: 0, u: 0 }; if (m === 'u') r.u += a; else if (p.g !== 'up') r.k += a; OP.set(d, r);
+  }
+  for (const e of arr(st.daily)) {
+    const d = String(e.d || ''); if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || skip(d)) continue;
+    const X = mbExList(e), at = d + 'T12:00:00', op = OP.get(d) || { k: 0, u: 0 };
+    const expG = X.filter((x) => x.g).reduce((t, x) => t + x.v, 0) + okv(e.sm).filter((m) => m.pm === 'g').reduce((t, m) => t + Number(m.v), 0);
+    // MB जैसी नकद बिक्री (ऊपर रखे नोट) — ऑर्डर का पैसा डायरी में अलग दिखता है, इसलिए वो हिस्सा घटाया
+    const cash0 = e.gm ? (e.gc === '' || e.gc == null ? 0 : Number(e.gc) || 0) : (Number(e.cash) || 0) + expG + (Number(e.out) || 0);
+    const cash = Math.max(0, r2(cash0 - op.k)), upi = Math.max(0, r2((Number(e.upi) || 0) - op.u)), qs = [];
+    if (cash > 0) qs.push({ id: `mb-qc-${d}`, at, amt: P(cash), mode: 'cash', note: 'MB से' });
+    if (upi > 0) qs.push({ id: `mb-qu-${d}`, at, amt: P(upi), mode: 'upi', note: 'MB से' });
+    out.days.push({ id: d, qs, closedAt: d + 'T21:00:00', src: 'mb' });
+    X.forEach((x, i) => out.expenses.push({ id: `mb-x-${d}-${i}`, at, amt: P(x.v), note: x.n.slice(0, 60), kind: 'shop', from: x.g ? 'upper' : 'upi', src: 'mb' }));
+    okv(e.hm).forEach((h, i) => out.expenses.push({ id: `mb-h-${d}-${i}`, at, amt: P(h.v), note: String(h.n || 'घर के लिए').slice(0, 60), kind: 'home', from: 'upper', src: 'mb' }));
+    if (Number(e.out) > 0) out.expenses.push({ id: `mb-out-${d}`, at, amt: P(e.out), note: 'MB: निकाला', kind: 'up-out', src: 'mb' });
+    if (Number(e.gin) > 0) out.expenses.push({ id: `mb-in-${d}`, at, amt: P(e.gin), note: 'MB: घर/बैंक से डाला', kind: 'up-in', src: 'mb' });
+    okv(e.sm).forEach((m, i) => {
+      if (!sups.has(m.s)) return;
+      out.stx.push({ id: `mb-sm-${d}-${i}`, sid: 'mb-' + m.s, kind: 'buy', amt: P(m.v), note: String(m.n || '').slice(0, 60), at, src: 'mb' });
+      if (m.pm) out.stx.push({ id: `mb-smp-${d}-${i}`, sid: 'mb-' + m.s, kind: 'pay', amt: P(m.v), note: 'माल के साथ दिया', at, from: FROM[m.pm] || 'upper', src: 'mb' });
+    });
+    okv(e.sp).forEach((p, i) => { if (sups.has(p.s)) out.stx.push({ id: `mb-sp-${d}-${i}`, sid: 'mb-' + p.s, kind: 'pay', amt: P(p.v), note: String(p.nt || '').slice(0, 60), at, from: FROM[p.pm] || 'upper', src: 'mb' }); });
+  }
+  return out;
+}
+
+export function mbToDD(st, { today, milk = MB_MILK, now = new Date().toISOString(), skip } = {}) {
   if (!st || typeof st !== 'object' || (!Array.isArray(st.items) && !Array.isArray(st.orders) && !(st.khata && Array.isArray(st.khata.parties)))) throw new Error('not-mb');
   const out = { customers: [], entries: [], items: [], orders: [], suppliers: [], stx: [], skipped: 0 };
   const byKey = new Map(), idOf = new Map();
@@ -113,10 +161,11 @@ export function mbToDD(st, { today, milk = MB_MILK, now = new Date().toISOString
     const b = mbSupBal(st.daily, s.id), items = arr(s.it).filter((x) => x.n).map((x, i) => { const u = mapUnit(x.u, P(x.r)); return { id: 'mb-' + (x.id || s.id + '-' + i), name: String(x.n).slice(0, 40), unit: u.unit, rate: u.rate, cr: Number(x.cr) || 0 }; });
     if (s.on === false && !b.bal && !b.adv) { out.skipped++; continue; }
     out.suppliers.push({ id: 'mb-' + s.id, name: String(s.n || s.id).slice(0, 40), phone: ph10(s.ph || s.phone), items, createdAt: now, src: 'mb' });
-    if (b.bal > 0) out.stx.push({ id: 'mb-o-' + s.id, sid: 'mb-' + s.id, kind: 'buy', amt: P(b.bal), note: 'MB ऐप से पुराना बाकी', at: yday, src: 'mb' });
-    if (b.adv > 0) out.stx.push({ id: 'mb-a-' + s.id, sid: 'mb-' + s.id, kind: 'pay', amt: P(b.adv), note: 'MB ऐप में दिया एडवांस', from: 'upi', at: yday, src: 'mb' });
     supDue += b.bal; supAdv += b.adv;
   }
+  // पुराने "एक लाइन बाकी" की जगह पूरा इतिहास (बाकी उतना ही आता है)
+  const H = mbDaily(st, new Set(out.suppliers.map((x) => x.id.slice(3))), skip);
+  out.days = H.days; out.expenses = H.expenses; out.stx.push(...H.stx); out.hist = true;
   // MB के अपने कुल — डायरी के कुल से मिलाने के लिए
   const bal = new Map();
   const pids = new Set(arr(K.parties).map((x) => x.id));

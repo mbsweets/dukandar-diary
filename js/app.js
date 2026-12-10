@@ -22,7 +22,7 @@ import { drawLogo2, drawIcon, variants, ICON_FOR } from './logogen.js';
 import { BILL_THEMES, LOGO_COLORS, LOGO_DESIGNS, defaultLetters, drawLogo, fontsReady, logoFromFile, signFromFile, trimCanvas, billImage, statementImage, posterImage, statusImage, shareFile } from './brand.js';
 import { festOn, upcoming, greetFor, QUOTES, quoteIndex } from './days.js';
 
-const VERSION = '1.6.1';
+const VERSION = '1.7.0';
 const DEF = { lang: 'hi', mode: 'full', shop: { name: '', owner: '', phone: '', vpa: '', addr: '', fssai: '' }, large: false, demo: false, onboarded: false, wa: true, billTheme: 'maroon', welcome: 0, cash: null, cat: '' };
 const S = { brand: { logo: '', sign: '', logoCfg: null }, set: structuredClone(DEF), customers: [], entries: [], items: [], bills: [], expenses: [], days: [], orders: [], suppliers: [], stx: [], drows: [], ui: { q: '', tab: 'all' }, entry: null, bill: null, galla: {}, sheet: null, pickMode: 'full' };
 const $app = document.getElementById('app');
@@ -138,6 +138,14 @@ async function qsSave(day, qs) {
   if (nd && nd.closedAt && xs()) { const x = xsCalc(nd.id, nd.moved || 0, nd.paytm || 0); await putRec('days', { ...nd, xcash: x.xcash, xupi: x.xupi }); }
 }
 // ज़्यादा पैसा = एडवांस, पर पहले पूछो
+// MB के जिस दिन का हिसाब डायरी में पहले से है (दिन, खर्च, बिल, सप्लायर) — वो दिन MB से नहीं आएगा, ताकि दोहराव न हो
+function mbSkip() {
+  const T = todayKey(), D = new Set();
+  for (const x of S.days) if (x.src !== 'mb' && (x.closedAt || (x.qs || []).length)) D.add(x.id);
+  for (const k of ['expenses', 'bills']) for (const x of S[k]) if (!x.del && x.src !== 'mb') D.add(dayKey(x.at));
+  for (const t of S.stx) if (!t.del && !/^mb-/.test(t.id)) D.add(dayKey(t.at));
+  return (d) => d >= T || D.has(d);
+}
 const advAsk = (name, due, extra, run) => openSheet({ type: 'confirm', title: `${fmt(extra)} ${L('ज़्यादा है', 'extra')}`, text: `${esc(name)}: ${L('बाकी', 'due')} ${fmt(due)}${L('। ज़्यादा', '. Keep the extra')} ${fmt(extra)} ${L('एडवांस में जमा करें? अगली बार के हिसाब में अपने-आप कटेगा।', 'as advance? It adjusts automatically next time.')}`, yes: L('हाँ, एडवांस में', 'Yes, as advance'), run });
 async function putEntry(e) { await putRec('entries', e); }
 
@@ -1666,9 +1674,9 @@ function vMbImport() {
   }
   if (MBI.R) {
     const R = MBI.R, n = (k) => R[k].length;
-    return head + `<div class="card"><b>${esc(MBI.file)}</b><div class="list" style="margin-top:.5rem">${[[L('सामान', 'Items'), n('items')], [L('ग्राहक', 'Customers'), n('customers')], [L('उधारी की एंट्री', 'Credit entries'), n('entries')], [L('ऑर्डर / बिल', 'Orders / bills'), n('orders')], [L('सप्लायर', 'Suppliers'), n('suppliers')], [L('पॉइंट वाले ग्राहक', 'Points members'), R.customers.filter((c) => c.ptsOpen).length]].map(([t, v]) => `<div class="line" style="padding:.4rem .7rem"><span class="grow">${t}</span><b class="num">${v}</b></div>`).join('')}</div></div>
+    return head + `<div class="card"><b>${esc(MBI.file)}</b><div class="list" style="margin-top:.5rem">${[[L('सामान', 'Items'), n('items')], [L('ग्राहक', 'Customers'), n('customers')], [L('उधारी की एंट्री', 'Credit entries'), n('entries')], [L('रोज़ के हिसाब के दिन', 'Daily-account days'), (R.days || []).length], [L('खर्च की एंट्री', 'Expense entries'), (R.expenses || []).length], [L('ऑर्डर / बिल', 'Orders / bills'), n('orders')], [L('सप्लायर', 'Suppliers'), n('suppliers')], [L('पॉइंट वाले ग्राहक', 'Points members'), R.customers.filter((c) => c.ptsOpen).length]].map(([t, v]) => `<div class="line" style="padding:.4rem .7rem"><span class="grow">${t}</span><b class="num">${v}</b></div>`).join('')}</div></div>
     <div class="card sand"><b>MB ${L('के कुल', 'totals')}</b><div class="sub" style="line-height:1.8;margin-top:.3rem">${L('उधारी', 'Credit')} ${fmt(R.mb.udhar)} · ${L('ऑर्डर बाकी', 'Order dues')} ${fmt(R.mb.orderDue)} · ${L('सप्लायर को देना', 'Suppliers')} ${fmt(R.mb.supDue)}</div></div>
-    <p class="sub" style="margin:0">${L('रोज़ का पुराना हिसाब (गल्ला/बिक्री के दिन) MB ऐप में ही देखने को रहेगा — यहाँ आज से नया शुरू होगा। ग्राहकों के नंबर इसी फ़ोन में रहते हैं, कहीं भेजे नहीं जाते।', 'Old day-by-day cash history stays in the MB app; the Diary starts fresh from today.')}</p>
+    <p class="sub" style="margin:0">${L('MB के हर दिन की बिक्री, खर्च और सप्लायर का पूरा इतिहास भी आएगा। जिस दिन का हिसाब डायरी में पहले से है, वो दिन नहीं आएगा। डायरी में पहले से जो है, वो नहीं बदलेगा। ग्राहकों के नंबर इसी फ़ोन में रहते हैं, कहीं भेजे नहीं जाते।', 'Old day-by-day cash history stays in the MB app; the Diary starts fresh from today.')}</p>
     <button class="btn primary block" data-act="mbi-go" ${MBI.busy ? 'disabled' : ''}>${MBI.busy ? L('डाल रहे हैं…', 'Importing…') : '✓ ' + L('डायरी में डालें', 'Import into the Diary')}</button><button class="btn block plain" data-act="mbi-reset">${L('दूसरी फ़ाइल चुनें', 'Choose another file')}</button></main>`;
   }
   return head + `<div class="card"><b>${L('MB ऐप की बैकअप फ़ाइल चुनें', 'Choose the MB app backup file')}</b><ol style="margin:.4rem 0 .6rem;padding-left:1.2rem;line-height:1.7;font-size:.95rem"><li>${L('MB ऐप → बैकअप टैब → बैकअप फ़ाइल बनाएँ (या Google Drive के “MB Sweets — ऐप का बैकअप” फ़ोल्डर की सबसे नई फ़ाइल)', 'MB app → Backup tab → make a backup file (or the newest file in the Drive backup folder)')}</li><li>${L('यहाँ वह .json फ़ाइल चुनें — पहले मिलान दिखेगा, फिर डालना', 'Pick that .json file here — you will see a preview first')}</li></ol>
@@ -2089,7 +2097,9 @@ function pickFile(accept, cb) {
 const openSheet = (s) => { if (!S.sheet) history.pushState({ ddSheet: 1 }, ''); S.sheet = s; renderSheet(); };
 const hideSheet = () => { S.sheet = null; renderSheet(); };
 /** खिड़की बंद: फ़ोन का बैक दबाने जैसा ही, ताकि history साफ़ रहे। */
-const closeSheet = () => { hideSheet(); if (history.state && history.state.ddSheet) history.back(); };
+let SHEET_POP = false;
+const closeSheet = () => { hideSheet(); if (!SHEET_POP && history.state && history.state.ddSheet) { SHEET_POP = true; setTimeout(() => (SHEET_POP = false), 900); history.back(); } };
+const closeSheetWait = () => new Promise((res) => { hideSheet(); if (!(history.state && history.state.ddSheet)) return res(); SHEET_POP = true; const t = setTimeout(res, 600); addEventListener('popstate', () => { clearTimeout(t); res(); }, { once: true }); history.back(); });
 /** खिड़की बंद करके किसी और स्क्रीन पर (खिड़की वाली history की जगह)। */
 const closeSheetGo = (h) => { hideSheet(); if (history.state && history.state.ddSheet) go(h, true); else go(h); };
 
@@ -2535,7 +2545,7 @@ const ACT = {
     await db.wipe(); for (const k of db.DATA) for (const o of S[k]) await db.put(k, o);
     S.set.demo = false; if (/\(डेमो\)|\(demo\)/.test(S.set.shop.name)) { S.set.shop.name = ''; S.set.onboarded = false; } await saveSet(); go(S.set.onboarded ? homeRoute() : '#/setup', true);
   } }),
-  'confirm-yes': async () => { const r = S.sheet.run; hideSheet(); if (history.state && history.state.ddSheet) history.replaceState(null, ''); await r(); },
+  'confirm-yes': async () => { const r = S.sheet.run; await closeSheetWait(); await r(); },
   'sheet-close': closeSheet,
   'sheet-bg': (t, ev) => { if (ev.target === t) closeSheet(); },
   ktab: (t) => { S.ui.tab = S.ui.tab === t.dataset.k && t.dataset.k !== 'all' ? 'all' : t.dataset.k; render(); },
@@ -2908,7 +2918,7 @@ const ACT = {
     let st; try { st = JSON.parse(await f.text()); } catch (e) { toast(L('यह फ़ाइल पढ़ी नहीं गई', 'Could not read this file')); return; }
     toast(L('फ़ाइल पढ़ रहे हैं…', 'Reading…'));
     const milk = await mbCatalogMilk();
-    try { MBI.R = mbToDD(st, { today: todayKey(), milk: milk || MB_MILK }); MBI.file = f.name; MBI.done = null; render(); }
+    try { MBI.R = mbToDD(st, { today: todayKey(), skip: mbSkip(), milk: milk || MB_MILK }); MBI.file = f.name; MBI.done = null; render(); }
     catch (e) { logErr('mbi', e); toast(L('यह MB ऐप की बैकअप फ़ाइल नहीं लगती', 'This does not look like an MB backup')); }
   }),
   'mbi-reset': () => { MBI.R = null; MBI.done = null; render(); },
@@ -2917,7 +2927,9 @@ const ACT = {
     MBI.busy = true; render();
     try {
       if (!S.set.onboarded) S.set = { ...S.set, onboarded: true, mode: 'full', cat: 'sweets', since: new Date().toISOString(), welcome: 9 };
-      for (const k of ['items', 'customers', 'entries', 'orders', 'suppliers', 'stx']) for (const o of R[k]) { const old = S[k].find((x) => x.id === o.id); await putRec(k, old ? { ...old, ...o } : o); }
+      // सिर्फ़ जो नहीं है वो जुड़ेगा — डायरी में पहले से जो है (और उसमें किए बदलाव) वैसे ही रहेगा
+      for (const k of ['items', 'customers', 'entries', 'orders', 'suppliers', 'stx', 'days', 'expenses']) { const have = new Set(S[k].map((x) => x.id)); for (const o of R[k] || []) if (!have.has(o.id)) await putRec(k, o); }
+      if (R.hist) for (const t of S.stx.filter((x) => /^mb-[oa]-/.test(x.id) && !x.del)) await putRec('stx', { ...t, del: true });
       const sh = S.set.shop || {};
       S.set.shop = { ...sh, name: sh.name || R.shop.name, phone: sh.phone || R.shop.phone, addr: sh.addr || R.shop.addr, owner: sh.owner || R.shop.owner, vpa: sh.vpa || R.shop.vpa, fssai: sh.fssai || R.shop.fssai };
       if (R.loyalOn) S.set.loyal = { ...loyal(), on: true, per: 50 };
@@ -3085,7 +3097,7 @@ document.getElementById('restore-file').addEventListener('change', async (ev) =>
   try {
     const data = JSON.parse(await f.text());
     if (data && data.app !== 'dukandar-diary') {   // पुराने MB Sweets ऐप की फ़ाइल? → सीधे "MB से हिसाब लाएँ" पर
-      try { MBI.R = mbToDD(data, { today: todayKey(), milk: (await mbCatalogMilk()) || MB_MILK }); MBI.file = f.name; MBI.done = null; go('#/mbimport'); toast(L('यह MB ऐप की फ़ाइल है — मिलान देखकर “डायरी में डालें” दबाएँ', 'This is an MB app file — check and tap Import')); return; } catch (x) { /* MB की भी नहीं */ }
+      try { MBI.R = mbToDD(data, { today: todayKey(), skip: mbSkip(), milk: (await mbCatalogMilk()) || MB_MILK }); MBI.file = f.name; MBI.done = null; go('#/mbimport'); toast(L('यह MB ऐप की फ़ाइल है — मिलान देखकर “डायरी में डालें” दबाएँ', 'This is an MB app file — check and tap Import')); return; } catch (x) { /* MB की भी नहीं */ }
     }
     const n = await db.importMerge(data);
     const set = (data.kv || []).find((x) => x.k === 'settings');
@@ -3097,7 +3109,20 @@ document.getElementById('restore-file').addEventListener('change', async (ev) =>
   } catch (e) { toast(e.message || L('फ़ाइल नहीं पढ़ पाए', 'Could not read the file')); }
 });
 window.addEventListener('hashchange', () => { if (rec) rec.stop(); if (route().name !== 'galla') S.galla = {}; trackNav(); render(); });
-window.addEventListener('popstate', () => { if (S.sheet) hideSheet(); });
+window.addEventListener('popstate', () => { SHEET_POP = false; if (S.sheet) hideSheet(); });
+// नीचे के टैब: एक टैब से दूसरे पर जाने से history में ढेर न लगे — किसी भी टैब से बैक = होम, होम से बैक = ऐप बंद
+document.addEventListener('click', (ev) => {
+  const a = ev.target.closest && ev.target.closest('a.tab'); if (!a || ev.defaultPrevented || ev.ctrlKey || ev.metaKey) return;
+  const h = a.getAttribute('href'), cur = location.hash || '#/', home = homeRoute(), isHome = (x) => x === home || x === '#/' || x === '#';
+  const roots = [...document.querySelectorAll('a.tab')].map((x) => x.getAttribute('href'));
+  ev.preventDefault();
+  if (h === cur || (isHome(h) && isHome(cur))) return;
+  if (S.sheet) hideSheet();
+  if (rec) rec.stop();
+  if (isHome(h) && NAV.length > 1 && isHome(NAV[NAV.length - 2])) return history.back();
+  if (roots.includes(cur) && !isHome(cur)) { if (cur === '#/galla') S.galla = {}; return go(h, true); }
+  go(h);
+}, true);
 
 window.addEventListener('error', (e) => logErr('error', e.error || e.message));
 window.addEventListener('unhandledrejection', (e) => logErr('promise', e.reason));
