@@ -28,3 +28,11 @@ test('MB घंटी: ऑर्डर 2 बजे + दोहराव, "दे
   assert.deepEqual(dueNow(r, late, []).map((x) => x.id), ['orders:' + D + '@17:10']); assert.equal(dueNow(r, late, ['orders:' + D]).length, 0);
   assert.equal(remindersFor(D, { ...st, set: { ...st.set, xsale: false } }).filter((x) => x.kind === 'orders').length, 1);
 });
+
+test('बिल/उधार वसूली "ऊपर" में: बिक्री में जुड़े, काउंटर में नहीं, ऊपर गल्ले में जुड़े', () => {
+  const at = '2026-12-10T10:00:00', cash = { day: '2026-12-01', start: 0, upper: 0 };
+  const bills = [{ total: 400, at, pay: 'up', lines: [] }, { total: 100, at, pay: 'cash', lines: [] }], entries = [{ kind: 'jama', amt: 50, at, mode: 'up' }];
+  const d = dayIndex({ bills, entries }).get('2026-12-10');
+  assert.equal(d.cashSales, 500); assert.equal(d.upDirect, 450); assert.equal(d.cashCollect, 50);
+  assert.equal(upperBal({ bills, entries, set: { cash } }), 450);
+});

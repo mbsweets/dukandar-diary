@@ -52,7 +52,7 @@ with sync_playwright() as p:
     # MB जैसा रात का हिसाब
     pg.goto(BASE + '#/galla'); pg.click('text=गल्ले का पैसा लिखें'); pg.wait_for_selector('#cs')
     pg.fill('#cs', '2000'); pg.fill('#cu', '5000'); pg.click('form[data-form="cashstart"] button[type=submit]'); pg.wait_for_timeout(400)
-    check(pg.locator('[data-act="gl-set"][data-k="xsale"].on').count() == 1 and pg.locator('[data-act="gl-set"][data-k="ordUp"].on').count() == 1, 'MB से आने पर MB के गल्ले वाले नियम अपने-आप चालू')
+    check(pg.locator('[data-act="gl-set"][data-k="xsale"].on').count() == 1, 'MB से आने पर MB के गल्ले वाले नियम अपने-आप चालू')
     check('आज का हिसाब' in body() and pg.locator('#gc').count() == 0, 'MB तरीका: नीचे वाला गल्ला गिनना नहीं पड़ता')
     pg.fill('#gm', '2500'); pg.wait_for_timeout(150)
     import re

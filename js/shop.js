@@ -30,7 +30,7 @@ export function addDays(key, n) {
   return dayKey(new Date(y, m - 1, d + n));
 }
 
-const blank = () => ({ xcash: 0, xupi: 0, upOrder: 0, cashSales: 0, upiSales: 0, udharSales: 0, billCount: 0, cashCollect: 0, upiCollect: 0, shopExp: 0, homeExp: 0, upIn: 0, upOut: 0, cashOrder: 0, upiOrder: 0, supCash: 0, supUpper: 0, supUpi: 0, supHome: 0, expOff: 0, expUp: 0, firstBillAt: null });
+const blank = () => ({ xcash: 0, xupi: 0, upOrder: 0, cashSales: 0, upiSales: 0, udharSales: 0, billCount: 0, cashCollect: 0, upiCollect: 0, shopExp: 0, homeExp: 0, upIn: 0, upOut: 0, cashOrder: 0, upiOrder: 0, supCash: 0, supUpper: 0, supUpi: 0, supHome: 0, upDirect: 0, expOff: 0, expUp: 0, firstBillAt: null });
 /** हर दिन का जोड़ एक ही बार में (तेज़)। */
 export function dayIndex({ bills = [], entries = [], expenses = [], orders = [], stx = [], days = [], set = {} }) {
   const idx = new Map();
@@ -39,10 +39,11 @@ export function dayIndex({ bills = [], entries = [], expenses = [], orders = [],
     if (b.del) continue;
     const d = get(b.at);
     d[b.pay === 'upi' ? 'upiSales' : b.pay === 'udhar' ? 'udharSales' : 'cashSales'] += b.total;
+    if (b.pay === 'up') d.upDirect += b.total;
     d.billCount++;
     if (!d.firstBillAt || b.at < d.firstBillAt) d.firstBillAt = b.at;
   }
-  for (const e of entries) if (!e.del && e.kind === 'jama') get(e.at)[e.mode === 'upi' ? 'upiCollect' : 'cashCollect'] += e.amt;
+  for (const e of entries) if (!e.del && e.kind === 'jama') { const d = get(e.at); d[e.mode === 'upi' ? 'upiCollect' : 'cashCollect'] += e.amt; if (e.mode === 'up') d.upDirect += e.amt; }
   for (const x of expenses) {
     if (x.del) continue;
     const k = { home: 'homeExp', 'up-in': 'upIn', 'up-out': 'upOut' }[x.kind] || 'shopExp';
@@ -58,7 +59,7 @@ export function dayIndex({ bills = [], entries = [], expenses = [], orders = [],
   for (const t of stx) if (!t.del && t.kind === 'pay') get(t.at)[t.from === 'upper' ? 'supUpper' : t.from === 'upi' ? 'supUpi' : t.from === 'home' ? 'supHome' : 'supCash'] += t.amt;
   return idx;
 }
-const netOf = (d) => d.cashSales + d.cashCollect + d.cashOrder - d.shopExp - d.homeExp + d.expOff - d.supCash;
+const netOf = (d) => d.cashSales + d.cashCollect + d.cashOrder - d.upDirect - d.shopExp - d.homeExp + d.expOff - d.supCash;
 
 /**
  * एक दिन का पूरा गल्ला।
@@ -95,6 +96,8 @@ export function upperBal(data) {
   const cash = data.cash ?? data.set?.cash ?? null, from = cash ? cash.day : '';
   let bal = cash ? cash.upper || 0 : 0;
   for (const x of data.days || []) if (x.closedAt && x.id >= from) bal += x.moved || 0;
+  for (const b of data.bills || []) if (!b.del && b.pay === 'up' && dayKey(b.at) >= from) bal += b.total;
+  for (const e of data.entries || []) if (!e.del && e.kind === 'jama' && e.mode === 'up' && dayKey(e.at) >= from) bal += e.amt;
   for (const x of data.expenses || []) if (!x.del && dayKey(x.at) >= from) bal += x.kind === 'up-in' ? x.amt : x.kind === 'up-out' || x.from === 'upper' ? -x.amt : 0;
   for (const t of data.stx || []) if (!t.del && t.kind === 'pay' && t.from === 'upper' && dayKey(t.at) >= from) bal -= t.amt;
   const ou = data.set && data.set.ordUp;

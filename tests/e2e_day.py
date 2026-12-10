@@ -15,8 +15,9 @@ def check(c, n):
 SEED = """async () => {
   const d = new Date(), tk = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
   const data = { kv: [{ k: 'settings', v: { lang: 'hi', mode: 'full', cat: 'sweets', onboarded: true, welcome: 9, wa: false, xsale: true, ordUp: true, cash: { day: tk, start: 0, upper: 1000000 }, shop: { name: 'MB Sweets', phone: '9876500000' } } }],
+    customers: [{ id: 'c1', name: 'सीमा', phone: '', createdAt: d.toISOString() }],
     suppliers: [{ id: 's1', name: 'अमृत डेयरी', phone: '9000000001', items: [] }],
-    orders: [{ id: 'o1', no: 7, cid: null, day: tk, items: [{ id: 'l1', name: 'रसगुल्ला', unit: 'पीस', rate: 10000, qty: 10 }], pays: [], at: d.toISOString(), createdAt: d.toISOString() }] };
+    orders: [{ id: 'o1', no: 7, cid: null, day: tk, items: [{ id: 'l1', name: 'रसगुल्ला', unit: 'पीस', rate: 10000, qty: 10 }], pays: [], at: d.toISOString(), createdAt: d.toISOString() }, { id: 'o2', no: 8, cid: 'c1', day: tk, items: [{ id: 'l2', name: 'पेड़ा', unit: 'पीस', rate: 10000, qty: 5 }], pays: [], at: d.toISOString(), createdAt: d.toISOString() }] };
   const db = await new Promise((res) => { const r = indexedDB.open('dukandar-diary'); r.onsuccess = () => res(r.result); });
   for (const [s, list] of Object.entries(data)) await new Promise((res) => { const t = db.transaction(s, 'readwrite'); for (const o of list) t.objectStore(s).put(o); t.oncomplete = res; });
 }"""
@@ -70,7 +71,19 @@ with sync_playwright() as p:
     check('₹10,500' in main(), 'साल की रिपोर्ट + तारीख़ से तारीख़: बिक्री ₹10,500')
     pg.goto(BASE + '#/galla'); pg.wait_for_selector('[data-act="gl-edit"]')
     tx = pg.inner_text('[data-act="gl-edit"]'); check('दिन बंद' in tx and '₹7,700' in tx and '₹14,000' in tx, 'दिन बंद के बाद सबसे ऊपर पट्टी: नकद ₹7,700 · ऊपर ₹14,000')
-    check('पहले से 🔝 ऊपर गल्ला चुना रहे' in main(), 'बटन का नया साफ़ नाम')
+    check(pg.locator('[data-act="gl-set"][data-k="ordUp"]').count() == 0, '"पहले से ऊपर गल्ला" वाला बटन हटा')
+    # ज़्यादा पैसा → पूछकर एडवांस
+    pg.goto(BASE + '#/o/o2'); pg.wait_for_selector('[data-act="o-pay"]'); pg.click('[data-act="o-pay"]'); pg.wait_for_selector('#pa')
+    check(pg.locator('form[data-form="opay"] input[name=mode][value=cash]').is_checked(), 'पैसा लेते समय पहले से 💵 काउंटर (कोई बटन नहीं)')
+    pg.fill('#pa', '700'); pg.check('form[data-form="opay"] input[name=mode][value=upi]', force=True); pg.click('form[data-form="opay"] button[type=submit]')
+    pg.wait_for_selector('[data-act="confirm-yes"]'); check('₹200' in pg.inner_text('.sheet') and 'एडवांस' in pg.inner_text('.sheet'), 'ऑर्डर ₹500 पर ₹700 → "₹200 ज़्यादा — एडवांस में?" पूछा')
+    pg.click('[data-act="confirm-yes"]'); pg.wait_for_timeout(500)
+    pg.goto(BASE + '#/c/c1'); pg.wait_for_selector('main h1'); check('एडवांस जमा है' in main() and '₹200' in main(), 'ग्राहक सीमा के खाते में ₹200 एडवांस')
+    pg.goto(BASE + '#/o/o1'); pg.wait_for_selector('[data-act="o-pay"]'); pg.click('[data-act="o-pay"]'); pg.wait_for_selector('#pa'); pg.fill('#pa', '50'); pg.click('form[data-form="opay"] button[type=submit]'); pg.wait_for_timeout(300)
+    check('ग्राहक जोड़ें' in pg.inner_text('.sheet'), 'बिना ग्राहक वाले ऑर्डर में ज़्यादा पैसा → "ग्राहक जोड़ें" बताया'); pg.keyboard.press('Escape')
+    pg.goto(BASE + '#/s/s1'); pg.wait_for_selector('[data-act="stx-add"][data-k="pay"]'); pg.click('[data-act="stx-add"][data-k="pay"]'); pg.wait_for_selector('#ta'); pg.fill('#ta', '3000'); pg.click('form[data-form="stx"] button[type=submit]')
+    pg.wait_for_selector('[data-act="confirm-yes"]'); check('₹500' in pg.inner_text('.sheet'), 'सप्लायर बाकी ₹2,500 पर ₹3,000 → "₹500 ज़्यादा" पूछा')
+    pg.click('[data-act="confirm-yes"]'); pg.wait_for_timeout(500); check('एडवांस' in main() and '₹500' in main(), 'सप्लायर के पास ₹500 एडवांस')
     import datetime
     from zoneinfo import ZoneInfo
     FIRST = "(() => { const f = document.querySelector('form[data-form=close]'), h = document.querySelector('[data-act=hub-sup]'); return !!(f && h && (f.compareDocumentPosition(h) & Node.DOCUMENT_POSITION_FOLLOWING)); })()"
