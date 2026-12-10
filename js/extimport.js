@@ -53,3 +53,35 @@ export function toParties(rows) {
   }
   return out;
 }
+
+/** PDF (OkCredit / Khatabook वगैरह की "Backup Report") → { customers: [...], suppliers: [...] }
+ *  हर रकम किस कॉलम (ADVANCE / DUE) के नीचे है, ये x-जगह से पहचानते हैं। */
+export async function parsePDF(buf, lib) {
+  const pdfjs = lib || (await import('./vendor/pdf.min.mjs'));
+  if (!lib) pdfjs.GlobalWorkerOptions.workerSrc = new URL('./vendor/pdf.worker.min.mjs', import.meta.url).href;
+  const doc = await pdfjs.getDocument({ data: new Uint8Array(buf), isEvalSupported: false }).promise, out = { customers: [], suppliers: [] };
+  let sec = 'customers', col = null;
+  for (let pn = 1; pn <= doc.numPages; pn++) {
+    const tc = await (await doc.getPage(pn)).getTextContent(), L = new Map();
+    for (const it of tc.items) { if (!it.str || !it.str.trim()) continue; const y = Math.round(it.transform[5] / 3); (L.get(y) || L.set(y, []).get(y)).push({ x: it.transform[4], s: it.str }); }
+    for (const y of [...L.keys()].sort((a, b) => b - a)) {
+      const its = L.get(y).sort((a, b) => a.x - b.x), t = its.map((i) => i.s).join(' ').replace(/\s+/g, ' ').trim();
+      if (/SUPPLIER\s+BACKUP|सप्लायर/i.test(t)) { sec = 'suppliers'; col = null; continue; }
+      if (/CUSTOMER\s+BACKUP/i.test(t)) { sec = 'customers'; col = null; continue; }
+      const ha = its.find((i) => /^\s*(ADVANCE|एडवांस)\s*$/i.test(i.s)), hd = its.find((i) => /^\s*(DUE|बाकी)\s*$/i.test(i.s));
+      if (ha && hd) { col = { a: ha.x, d: hd.x }; continue; }
+      if (!col) continue;
+      const am = its.filter((i) => /₹\s*[\d,]+(\.\d+)?/.test(i.s));
+      if (!am.length || /BALANCE|Advance\s+\d|Due$/i.test(t)) continue;
+      const a = am[am.length - 1], v = parseFloat(a.s.replace(/[^\d.]/g, '')), adv = Math.abs(a.x - col.a) < Math.abs(a.x - col.d);
+      const left = its.filter((i) => i.x < Math.min(col.a, col.d) - 5 && !/₹/.test(i.s)).map((i) => i.s).join(' ').replace(/\s+/g, ' ').trim();
+      const ph = /(\+?91[\s-]?)?([6-9]\d{9})\s*$/.exec(left), name = (ph ? left.slice(0, ph.index) : left).trim();
+      if (name && Number.isFinite(v)) out[sec].push({ name: fixHindi(name.replace(/[\x00-\x1F]/g, '')).slice(0, 40), phone: ph ? ph[2] : '', bal: adv ? -v : v });
+    }
+  }
+  return out;
+}
+/** PDF से हिंदी अक्षर अक्सर उल्टे क्रम में आते हैं (शखे → शेख, परु → पुर) — मात्रा को सही अक्षर पर लौटाओ */
+export function fixHindi(s) {
+  return String(s).replace(/([क-ह][़]?)([क-ह][़]?)([ािीुूृेैोौ])(?=[^ािीुूृेैोौंँ्]|$)/g, (m, a, b, v) => (/[ुूृे]/.test(v) ? a + v + b : m));
+}
