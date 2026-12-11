@@ -297,6 +297,7 @@ function qrBlock(ctx, T, y, q, L) {
   if (q.amt > 0) { font(ctx, 800, 50, true); text(ctx, fmt(q.amt), tx, y + 136, 'left', T.ink); }
   font(ctx, 600, 26); text(ctx, fit(ctx, 'UPI: ' + q.vpa, W - P - tx - 20), tx, y + 190, 'left', T.muted);
   font(ctx, 400, 23); text(ctx, 'PhonePe · Google Pay · Paytm · BHIM', tx, y + 236, 'left', T.muted);
+  font(ctx, 700, 22); text(ctx, L('दुकानदार डायरी ऐप', 'Dukandar Diary app'), tx, y + 274, 'left', T.acc);
   return y + h + 10;
 }
 
@@ -362,7 +363,8 @@ export async function remindImage(o) {
     font(ctx, 700, 36, true); text(ctx, fit(ctx, o.payee || o.shop.name, W - 2 * P), W / 2, y, 'center', T.ink); y += 50;
     font(ctx, 600, 28); text(ctx, fit(ctx, 'UPI ID: ' + o.qr.vpa, W - 2 * P), W / 2, y, 'center', T.muted); y += 56;
     font(ctx, 700, 28); text(ctx, 'BHIM · PhonePe · Paytm · Google Pay', W / 2, y, 'center', T.acc); y += 30;
-    font(ctx, 400, 24); text(ctx, L('किसी भी UPI ऐप से स्कैन करके भुगतान करें', 'Scan with any UPI app to pay'), W / 2, y + 30, 'center', T.muted); y += 70;
+    font(ctx, 400, 24); text(ctx, L('किसी भी UPI ऐप से स्कैन करके भुगतान करें', 'Scan with any UPI app to pay'), W / 2, y + 30, 'center', T.muted); y += 62;
+    font(ctx, 700, 26); text(ctx, L('दुकानदार डायरी ऐप', 'Dukandar Diary app'), W / 2, y + 10, 'center', T.acc); y += 40;
   } else { font(ctx, 600, 30); text(ctx, L('भुगतान के लिए दुकान से संपर्क करें', 'Please contact the shop to pay'), W / 2, y + 40, 'center', T.muted); y += 90; }
   // दुकान
   ctx.fillStyle = T.line; ctx.fillRect(P, y, W - 2 * P, 2); y += 30;

@@ -54,3 +54,18 @@ test('dayReport: पैसा, वापसी, मुनाफ़ा सिर�
   assert.equal(r.profit, 1200); assert.equal(r.costKnown, 1); assert.equal(r.noCost, 1); assert.deepEqual(r.cr.am, { out: 2, in: 1 });
   assert.equal(r.items[0].name, 'दूध');
 });
+
+import { fixHindi } from '../js/extimport.js';
+test('fixHindi: सिर्फ़ आगे आई "ि" ठीक, सही नाम नहीं बिगड़ते', () => {
+  for (const ok of ['रमेश', 'तरुण', 'करुणा', 'किशन', 'विक्रम', 'शेख', 'Anuj Ki Mami']) assert.equal(fixHindi(ok), ok);
+  assert.equal(fixHindi('िकशन'), 'किशन');
+  assert.equal(fixHindi('राम िसंह'), 'राम सिंह');
+  assert.equal(fixHindi('िक्रम'), 'क्रिम');
+});
+
+import fs from 'node:fs';
+test('ऑफ़लाइन: हर js फ़ाइल sw.js की सूची में है', () => {
+  const sw = fs.readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
+  const js = fs.readdirSync(new URL('../js/', import.meta.url)).filter((f) => f.endsWith('.js'));
+  for (const f of js) assert.ok(sw.includes(`'js/${f}'`), `sw.js में js/${f} नहीं है`);
+});
