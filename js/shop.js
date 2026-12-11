@@ -43,7 +43,7 @@ export function dayIndex({ bills = [], entries = [], expenses = [], orders = [],
     d.billCount++;
     if (!d.firstBillAt || b.at < d.firstBillAt) d.firstBillAt = b.at;
   }
-  for (const e of entries) if (!e.del && !e.open && e.kind === 'jama') { const d = get(e.at); d[e.mode === 'upi' ? 'upiCollect' : 'cashCollect'] += e.amt; if (e.mode === 'up') d.upDirect += e.amt; }
+  for (const e of entries) if (!e.del && !e.open && !e.ret && e.kind === 'jama') { const d = get(e.at); d[e.mode === 'upi' ? 'upiCollect' : 'cashCollect'] += e.amt; if (e.mode === 'up') d.upDirect += e.amt; }
   for (const x of expenses) {
     if (x.del) continue;
     const k = { home: 'homeExp', 'up-in': 'upIn', 'up-out': 'upOut' }[x.kind] || 'shopExp';

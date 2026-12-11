@@ -342,6 +342,41 @@ export async function statementImage(o) {
   return new Promise((res, rej) => out.toBlob((bl) => (bl ? res(bl) : rej(new Error('blob'))), 'image/png'));
 }
 
+/** उधार रिमाइंडर की फ़ोटो (OkCredit जैसी): ऊपर बड़ी रकम, फिर QR (UPI ID और नाम के साथ), दुकान का नाम-नंबर, कितने दिन से बाकी।
+ *  o = { shop: {name, phone, ...}, cust: {name}, bal, age (जैसे "30 दिन से ज़्यादा"), qr: {link, amt, vpa}|null, payee, logo, theme, en } */
+export async function remindImage(o) {
+  const T = BILL_THEMES[o.theme] || BILL_THEMES.maroon, en = !!o.en, L = (h, e) => (en ? e : h);
+  const [, logo] = await Promise.all([fontsReady(), loadImg(o.logo)]);
+  const H = 1900, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const ctx = cv.getContext('2d'); ctx.textBaseline = 'alphabetic'; ctx.fillStyle = '#FFFFFF'; ctx.fillRect(0, 0, W, H);
+  // ऊपर: बड़ी रकम
+  ctx.fillStyle = T.head; ctx.fillRect(0, 0, W, 330);
+  font(ctx, 600, 34); text(ctx, fit(ctx, `${o.cust.name} · ${L('बाकी भुगतान', 'Payment due')}`, W - 2 * P), W / 2, 92, 'center', '#FFFFFF');
+  font(ctx, 800, 120, true); text(ctx, fmt(o.bal), W / 2, 225, 'center', '#FFFFFF');
+  if (o.age) { font(ctx, 700, 30); const w = ctx.measureText(o.age).width + 60; round(ctx, (W - w) / 2, 255, w, 52, 26, 'rgba(255,255,255,.18)'); text(ctx, o.age, W / 2, 291, 'center', '#FFFFFF'); }
+  let y = 380;
+  if (o.qr) {
+    const qs = 520, qx = (W - qs) / 2;
+    round(ctx, qx - 30, y, qs + 60, qs + 60, 28, '#FFFFFF', T.line, 4);
+    drawQR(ctx, o.qr.link, qx, y + 30, qs); y += qs + 100;
+    font(ctx, 700, 36, true); text(ctx, fit(ctx, o.payee || o.shop.name, W - 2 * P), W / 2, y, 'center', T.ink); y += 50;
+    font(ctx, 600, 28); text(ctx, fit(ctx, 'UPI ID: ' + o.qr.vpa, W - 2 * P), W / 2, y, 'center', T.muted); y += 56;
+    font(ctx, 700, 28); text(ctx, 'BHIM · PhonePe · Paytm · Google Pay', W / 2, y, 'center', T.acc); y += 30;
+    font(ctx, 400, 24); text(ctx, L('किसी भी UPI ऐप से स्कैन करके भुगतान करें', 'Scan with any UPI app to pay'), W / 2, y + 30, 'center', T.muted); y += 70;
+  } else { font(ctx, 600, 30); text(ctx, L('भुगतान के लिए दुकान से संपर्क करें', 'Please contact the shop to pay'), W / 2, y + 40, 'center', T.muted); y += 90; }
+  // दुकान
+  ctx.fillStyle = T.line; ctx.fillRect(P, y, W - 2 * P, 2); y += 30;
+  if (logo) { const s = 120, k = Math.min(s / logo.width, s / logo.height); ctx.drawImage(logo, (W - logo.width * k) / 2, y, logo.width * k, logo.height * k); y += 140; }
+  font(ctx, 700, 44, true); text(ctx, fit(ctx, o.shop.name, W - 2 * P), W / 2, y + 40, 'center', T.ink); y += 64;
+  if (o.shop.phone) { font(ctx, 600, 30); text(ctx, '📞 ' + o.shop.phone, W / 2, y + 30, 'center', T.ink); y += 50; }
+  y += 20; round(ctx, P, y, W - 2 * P, 100, 22, T.soft, T.line);
+  font(ctx, 700, 36, true); text(ctx, L('कृपया जल्द भुगतान करें 🙏', 'Kindly pay soon 🙏'), W / 2, y + 64, 'center', T.acc); y += 140;
+  font(ctx, 400, 22); text(ctx, L('दुकानदार डायरी ऐप से भेजा गया', 'Sent with Dukandar Diary app'), W / 2, y, 'center', '#9A9AA2'); y += 30;
+  ctx.fillStyle = T.head; ctx.fillRect(0, y, W, 16); y += 16;
+  const out = document.createElement('canvas'); out.width = W; out.height = Math.min(Math.ceil(y), H); out.getContext('2d').drawImage(cv, 0, 0);
+  return new Promise((res, rej) => out.toBlob((bl) => (bl ? res(bl) : rej(new Error('blob'))), 'image/png'));
+}
+
 // त्योहार के हिसाब से रंग
 const FEST_BG = {
   holi: ['#E8457A', '#7C3AED', '#FFE08A'], diwali: ['#1B1446', '#4C1D95', '#F4C46B'], chhath: ['#F59E0B', '#C2410C', '#FFF1C2'],

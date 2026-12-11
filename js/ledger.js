@@ -72,7 +72,7 @@ export function summary(customers, entries, now = Date.now()) {
     return { ...c, ...acc };
   });
   for (const e of live(entries)) {
-    if (!e.open && Date.parse(e.at) >= t0) { if (e.kind === 'jama') todayGot += e.amt; else todayGave += e.amt; }
+    if (!e.open && !e.ret && Date.parse(e.at) >= t0) { if (e.kind === 'jama') todayGot += e.amt; else todayGave += e.amt; }
   }
   return { rows, lena, advance, dueCount, oldCount, todayGot, todayGave, advCount: rows.filter((r) => r.bal < 0).length };
 }

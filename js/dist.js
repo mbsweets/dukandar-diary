@@ -5,7 +5,8 @@
 // drow (store drows): { id: `${day}|${cid}`, day, cid, q: { iid: qty }, sp: [{ id, name, qty, unit, rate }],
 //        dlv?: { at, lines: [{ iid, name, qty, unit, rate, per }], amt (छूट के बाद), disc?, eid, pay?: { amt, mode: 'cash', eid }, upi?: { amt, at, chk: 'pending'|'ok', eid? }, cr: { coId: { out, in } } } }
 import { fmt } from './money.js';
-import { lineAmt } from './shop.js';
+import { lineAmt, dayKey } from './shop.js';
+import { gramsOf } from './pstock.js';
 
 export const rowId = (day, cid) => `${day}|${cid}`;
 const qn = (q) => (Number.isInteger(q) ? q : Math.round(q * 1000) / 1000);
@@ -108,7 +109,7 @@ export function collectList(shops, entries, now = Date.now()) {
     const es = entries.filter((e) => e.cid === s.id && !e.del);
     const bal = es.reduce((t, e) => t + (e.kind === 'udhar' ? e.amt : -e.amt), 0);
     if (bal <= 0) continue;
-    const lastPay = es.filter((e) => e.kind === 'jama' && !e.open).map((e) => e.at).sort().pop();
+    const lastPay = es.filter((e) => e.kind === 'jama' && !e.open && !e.ret).map((e) => e.at).sort().pop();
     const firstDue = es.filter((e) => e.kind === 'udhar').map((e) => e.at).sort()[0];
     const since = Math.floor((now - new Date(lastPay || firstDue).getTime()) / 86400e3);
     const gap = s.cycle === 'month' ? 30 : s.cycle === 'week' ? 7 : 1;
@@ -127,3 +128,66 @@ export const delivText = (row, items, { shop, name, bal, day, sc }) => {
     disc ? `जोड़: ${fmt(rowGross(row, items, sc))}` : '', disc ? `छूट: − ${fmt(disc)}` : '',
     `*आज का बिल: ${fmt(rowAmt(row, items, sc))}*`, ...payTxt(row.dlv), Number.isFinite(bal) ? `*कुल बाकी: ${fmt(bal)}*` : ''].filter((x, i, a) => x !== '' || a[i - 1] !== '').join('\n');
 };
+
+// ---------- उधार की उम्र और अलर्ट ----------
+/** सबसे पुराना न चुका उधार कितने दिन का (पहले का उधार पहले चुकता, यह मानकर)। entries = एक दुकान की। */
+export function dueAge(entries, now = new Date().toISOString()) {
+  const es = entries.filter((e) => !e.del).sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
+  const owed = []; let paid = 0, bal = 0;
+  for (const e of es) { if (e.kind === 'udhar') { owed.push({ at: e.at, left: e.amt }); bal += e.amt; } else { paid += e.amt; bal -= e.amt; } }
+  for (const o of owed) { const t = Math.min(paid, o.left); o.left -= t; paid -= t; }
+  const first = owed.find((o) => o.left > 0);
+  const days = first && bal > 0 ? Math.max(0, Math.floor((Date.parse(now) - Date.parse(first.at)) / 864e5)) : 0;
+  return { bal, since: first && bal > 0 ? first.at : '', days };
+}
+/** 7/15/30 दिन वाला स्तर */
+export const ageLevel = (days) => (days >= 30 ? 30 : days >= 15 ? 15 : days >= 7 ? 7 : 0);
+export const ageTxt = (days, en = false) => { const l = ageLevel(days);
+  return en ? (l ? `Over ${l} days` : 'Under 7 days') : l ? `${l} दिन से ज़्यादा` : '7 दिन से कम'; };
+/** अलर्ट वाली दुकानें: 7+ दिन पुराना उधार या सीमा (lim) से ज़्यादा बाकी */
+export function creditAlerts(shops, entries, now = new Date().toISOString()) {
+  const by = new Map(); for (const e of entries) { if (!by.has(e.cid)) by.set(e.cid, []); by.get(e.cid).push(e); }
+  const out = [];
+  for (const s of shops) {
+    const a = dueAge(by.get(s.id) || [], now), level = ageLevel(a.days), over = s.lim > 0 && a.bal > s.lim;
+    if (a.bal > 0 && (level || over)) out.push({ shop: s, ...a, level, over });
+  }
+  return out.sort((x, y) => Number(y.over) - Number(x.over) || y.level - x.level || y.bal - x.bal);
+}
+
+// ---------- मुनाफ़ा और रोज़ की रिपोर्ट ----------
+/** एक लाइन की ख़रीद लागत; पता न हो तो null (अंदाज़े से कभी नहीं)।
+ *  सामान पर cost (उसी हिसाब से जैसे दाम: per) या ढेर पर आख़िरी 'in' का cost (₹ प्रति kg/लीटर/पीस)। */
+export function lineCost(l, items) {
+  const it = l.iid && items.find((x) => x.id === l.iid);
+  if (!it) return l.cost > 0 ? Math.round(l.qty * l.cost) : null;
+  if (it.cost > 0) return Math.round((l.qty * it.cost) / (it.per || 1));
+  const pool = it.gp ? it : it.pool ? items.find((x) => x.id === it.pool) : null;
+  const last = pool && [...(pool.gm || [])].filter((m) => !m.del && m.k === 'in' && m.cost > 0).sort((a, b) => (a.at < b.at ? 1 : -1))[0];
+  if (!last) return null;
+  const small = gramsOf(it, l.qty), big = pool.unit === 'kg' || pool.unit === 'लीटर' ? small / 1000 : small;
+  return Math.round(big * last.cost);
+}
+/** एक दिन की रिपोर्ट: डिलीवरी, पैसा (नकद/UPI/जाँच बाकी), वापसी, कैरेट, सामान-वार, मुनाफ़ा (जहाँ लागत पता है) */
+export function dayReport(day, { drows, entries, items }) {
+  const r = { day, shops: 0, gross: 0, disc: 0, amt: 0, cash: 0, upi: 0, upiPend: 0, ret: 0, profit: 0, costKnown: 0, noCost: 0, items: [], cr: {} };
+  const qty = new Map();
+  for (const row of drows) {
+    if (row.day !== day || !row.dlv) continue;
+    const d = row.dlv; r.shops++; r.amt += d.amt; r.disc += d.disc || 0; r.upiPend += payOf(d).upiPend;
+    for (const l of d.lines) {
+      const a = lineAmt(l), c = lineCost(l, items); r.gross += a;
+      if (c === null) r.noCost++; else { r.profit += a - c; r.costKnown++; }
+      const k = (l.iid || l.name) + '|' + (l.unit || ''), q = qty.get(k) || { name: l.name, unit: l.unit || '', qty: 0, amt: 0 };
+      q.qty += l.qty; q.amt += a; qty.set(k, q);
+    }
+    for (const [co, x] of Object.entries(d.cr || {})) { const t = r.cr[co] || { out: 0, in: 0 }; t.out += x.out || 0; t.in += x.in || 0; r.cr[co] = t; }
+  }
+  r.profit -= r.disc * (r.costKnown && !r.noCost ? 1 : 0); // छूट तभी घटे जब सब लागत पता हो, वरना मुनाफ़ा अधूरा ही बताया जाता है
+  for (const e of entries) {
+    if (e.del || e.open || e.kind !== 'jama' || dayKey(e.at) !== day) continue;
+    if (e.ret) r.ret += e.amt; else if (e.mode === 'upi') r.upi += e.amt; else r.cash += e.amt;
+  }
+  r.items = [...qty.values()].sort((a, b) => b.amt - a.amt);
+  return r;
+}

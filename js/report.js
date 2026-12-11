@@ -30,6 +30,7 @@ export function monthReport(month, st) {
   }
   for (const e of st.entries || []) {
     if (e.del || e.open || !inM(e.at)) continue;
+    if (e.ret) { r.sales -= e.amt; r.ret = (r.ret || 0) + e.amt; const dd = D.get(dayKey(e.at)); if (dd) dd.sales -= e.amt; continue; } // माल वापसी: पैसा नहीं, बिक्री घटती है
     if (e.kind === 'jama') r.collect += e.amt;
     else if (!e.billId && !e.drow) r.gave += e.amt;
   }
