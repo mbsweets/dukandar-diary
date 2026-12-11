@@ -284,7 +284,7 @@ function vSetup() {
 function vHome() {
   const s = summary(S.customers, S.entries), T = todayKey(), g = dayCash(T, S), en = S.set.lang === 'en';
   const old = filterRows(s.rows, { tab: 'old' })[0], low = liveItems().filter((i) => isLow(i, stk(i))), b = buckets(S.orders, T);
-  const pr = profitOf(S.bills, S.items, (x) => dayKey(x.at) === T), avg = g.billCount ? Math.round(g.sales / g.billCount) : 0;
+  const pr = profitOf(S.bills, S.items, (x) => dayKey(x.at) === T), avg = g.billCount ? Math.round(g.sales / g.billCount / 100) * 100 : 0;
   const nRem = dueNow(todayRems(), Date.now(), ackIds()).length;
   const pct = (v) => (g.sales ? Math.round((v * 100) / g.sales) : 0);
   const sec = (hi, enT, link) => `<div class="hv-sec"><div><b class="hv-t">${hi}</b><div class="sub">${enT}</div></div>${link || ''}</div>`;
@@ -316,7 +316,7 @@ function vHome() {
   ${remCard()}
   <div class="card ink hv-hero"><div class="row between"><div><span style="color:#C9D6EA">${L('आज की बिक्री', 'Sales today')}</span><div style="color:#9FB2CF;font-size:.8rem">${en ? '' : "Today's sales · "}${g.billCount} ${L('बिल', 'bills')}</div></div><span class="hv-pill">${xs() && !g.closed ? L('रात को जुड़ेगी', 'Adds at night') : g.firstBillAt ? L('बोहनी ', 'First sale ') + timeOf(g.firstBillAt) : L('अभी बोहनी नहीं', 'No sale yet')}</span></div>
   <div class="big" style="font-size:2.3rem;margin:.2rem 0 .5rem">${fmt(g.sales)}</div>
-  <div class="hv-3"><div><div class="hv-l">${L('खर्च', 'Expenses')}</div><b class="num">${fmt(g.shopExp)}</b></div><div><div class="hv-l">${L('मुनाफ़ा (अनुमान)', 'Profit (est.)')}</div><b class="num" style="color:var(--gold)">${pr.covered ? fmt(pr.profit) : '—'}</b></div><div><div class="hv-l">${L('औसत बिल', 'Avg bill')}</div><b class="num">${fmt(avg)}</b></div></div>
+  <div class="hv-3"><div><div class="hv-l">${L('खर्च', 'Expenses')}</div><b class="num">${fmt(g.shopExp)}</b></div><div><div class="hv-l">${L('मुनाफ़ा (अनुमान)', 'Profit (est.)')}</div><b class="num" style="color:var(--gold)">${pr.covered ? fmt(Math.round(pr.profit / 100) * 100) : '—'}</b></div><div><div class="hv-l">${L('औसत बिल', 'Avg bill')}</div><b class="num">${fmt(avg)}</b></div></div>
   ${g.sales ? `<div class="hv-bar" role="img" aria-label="${L('नकद', 'Cash')} ${pct(g.cashSales)}%, UPI ${pct(g.upiSales)}%, ${L('उधार', 'Credit')} ${pct(g.udharSales)}%"><i style="width:${pct(g.cashSales)}%;background:#6E9BE0"></i><i style="width:${pct(g.upiSales)}%;background:var(--gold)"></i><i style="width:${pct(g.udharSales)}%;background:#F08A80"></i></div>` : ''}
   <div class="hv-3" style="margin-top:.45rem"><div><div class="hv-l"><i class="hv-dot" style="background:#6E9BE0"></i>${L('नकद', 'Cash')}</div><b class="num">${fmt(g.cashSales)}</b></div><div><div class="hv-l"><i class="hv-dot" style="background:var(--gold)"></i>UPI</div><b class="num">${fmt(g.upiSales)}</b></div><div><div class="hv-l"><i class="hv-dot" style="background:#F08A80"></i>${L('उधार', 'Credit')}</div><b class="num">${fmt(g.udharSales)}</b></div></div>
   ${xs() && g.cashOrder + g.upOrder + g.upiOrder ? `<div class="row" style="gap:.9rem;color:#DDE6F3;font-size:.86rem;flex-wrap:wrap;margin-top:.4rem"><span>${L('ऑर्डर का पैसा', 'Order money')}:</span><span>💵 ${fmt(g.cashOrder)}</span><span>🔝 ${fmt(g.upOrder)}</span><span>📱 ${fmt(g.upiOrder)}</span></div>` : ''}
