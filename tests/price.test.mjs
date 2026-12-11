@@ -36,3 +36,27 @@ test('delivText में छूट की लाइन', () => {
   const t2 = delivText({ ...row, dlv: { ...row.dlv, disc: 0, amt: 11200 } }, items, { shop: 'MB', name: 'राम', bal: 0, day: row.day });
   assert.doesNotMatch(t2, /छूट/);
 });
+
+import { payOf, dupPay } from '../js/dist.js';
+test('payOf: नकद + UPI, UPI पक्का होने पर ही मिला', () => {
+  assert.deepEqual(payOf(null).got, 0);
+  const a = payOf({ pay: { amt: 5000, mode: 'cash', eid: 'c' }, upi: { amt: 3000, chk: 'pending', at: 'x' } });
+  assert.equal(a.cash, 5000); assert.equal(a.upiPend, 3000); assert.equal(a.upiOk, 0); assert.equal(a.got, 5000); assert.deepEqual(a.eids, ['c']);
+  const b = payOf({ pay: { amt: 5000, mode: 'cash', eid: 'c' }, upi: { amt: 3000, chk: 'ok', eid: 'u' } });
+  assert.equal(b.got, 8000); assert.deepEqual(b.eids, ['c', 'u']);
+  const old = payOf({ pay: { amt: 4000, mode: 'upi', eid: 'o' } }); // पुराना रिकॉर्ड
+  assert.equal(old.cash, 0); assert.equal(old.upiOk, 4000); assert.equal(old.upi.eid, 'o');
+});
+test('dupPay: 15 मिनट में उसी दुकान का उसी रकम का जमा', () => {
+  const E = [{ id: 'j1', cid: 's', kind: 'jama', amt: 5000, createdAt: '2026-12-11T10:00:00Z' }, { id: 'j2', cid: 's', kind: 'jama', amt: 7000, createdAt: '2026-12-11T10:00:00Z', del: true }];
+  assert.equal(dupPay(E, 's', 5000, '2026-12-11T10:10:00Z').id, 'j1');
+  assert.equal(dupPay(E, 's', 5000, '2026-12-11T10:20:00Z'), null);
+  assert.equal(dupPay(E, 's', 5000, '2026-12-11T10:05:00Z', ['j1']), null);
+  assert.equal(dupPay(E, 's', 7000, '2026-12-11T10:01:00Z'), null); // हटाया हुआ गिना नहीं
+  assert.equal(dupPay(E, 'x', 5000, '2026-12-11T10:01:00Z'), null);
+});
+test('delivText: UPI जाँच बाकी की लाइन', () => {
+  const row = { id: 'd|s', day: '2026-12-11', dlv: { lines: [{ iid: 'm', name: 'दूध', qty: 1, unit: 'लीटर', rate: 5600, per: 1 }], amt: 5600, pay: { amt: 2000, mode: 'cash' }, upi: { amt: 3600, chk: 'pending' } } };
+  const t = delivText(row, [], { shop: 'MB', name: 'राम', bal: 3600, day: row.day });
+  assert.match(t, /मिला: नकद ₹20/); assert.match(t, /UPI ₹36: मिलने की जाँच बाकी/);
+});

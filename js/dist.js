@@ -3,7 +3,7 @@
 // item: { ..., co, pk: 'crate'|'packet', pp }   pp = 1 कैरेट/पैकेट में कितने पीस (जैसे दही 200g: 12, 400g: 6); 2-15 kg वाले हर पीस — pp नहीं
 // shop (customer): { ..., route, seq, cycle: 'day'|'week'|'month', pg?: 'hotel'|'sweet'|'retail'|'biz', pr?: { iid: paise } }
 // drow (store drows): { id: `${day}|${cid}`, day, cid, q: { iid: qty }, sp: [{ id, name, qty, unit, rate }],
-//        dlv?: { at, lines: [{ iid, name, qty, unit, rate, per }], amt (छूट के बाद), disc?, eid, pay?: { amt, mode, eid }, cr: { coId: { out, in } } } }
+//        dlv?: { at, lines: [{ iid, name, qty, unit, rate, per }], amt (छूट के बाद), disc?, eid, pay?: { amt, mode: 'cash', eid }, upi?: { amt, at, chk: 'pending'|'ok', eid? }, cr: { coId: { out, in } } } }
 import { fmt } from './money.js';
 import { lineAmt } from './shop.js';
 
@@ -36,6 +36,20 @@ export function rowLines(row, items, shop) {
 export const rowGross = (row, items, shop) => rowLines(row, items, shop).reduce((s, l) => s + lineAmt(l), 0);
 /** बिल की रकम (डिलीवरी पर दी गई छूट घटाकर) */
 export const rowAmt = (row, items, shop) => Math.max(0, rowGross(row, items, shop) - ((row.dlv && row.dlv.disc) || 0));
+/** डिलीवरी पर मिला पैसा: नकद + UPI। UPI तभी "मिला" जब मालिक ने देखकर पक्का किया (chk 'ok')।
+ *  पुराना रिकॉर्ड pay.mode === 'upi' = पक्का UPI माना जाता है (तब बिना जाँच के सेव होता था)। */
+export function payOf(dlv) {
+  const p = (dlv && dlv.pay) || null, u = (dlv && dlv.upi) || null, old = !!(p && p.mode === 'upi');
+  const cash = p && !old ? p.amt || 0 : 0, cashEid = p && !old ? p.eid || null : null;
+  const upi = old ? { amt: p.amt || 0, chk: 'ok', eid: p.eid } : u && u.amt > 0 ? { ...u } : null;
+  const upiOk = upi && upi.chk === 'ok' ? upi.amt : 0, upiPend = upi && upi.chk !== 'ok' ? upi.amt : 0;
+  return { cash, cashEid, upi, upiOk, upiPend, got: cash + upiOk, eids: [cashEid, upi && upi.eid].filter(Boolean) };
+}
+/** इसी दुकान का हाल का (15 मिनट के अंदर) उसी रकम का जमा — दोबारा तो नहीं लिखा जा रहा? */
+export function dupPay(entries, cid, amt, at, skip = []) {
+  const t = Date.parse(at);
+  return entries.find((e) => !e.del && e.cid === cid && e.kind === 'jama' && e.amt === amt && !skip.includes(e.id) && Math.abs(Date.parse(e.createdAt || e.at) - t) < 15 * 60e3) || null;
+}
 export const rowEmpty = (row) => !row || (!Object.values(row.q || {}).some((x) => x > 0) && !(row.sp || []).some((s) => s.qty > 0));
 
 /** कंपनी को ऑर्डर: हर कंपनी का सामान-वार जोड़ और कितने कैरेट/पन्नी */
@@ -103,9 +117,13 @@ export function collectList(shops, entries, now = Date.now()) {
   return out.sort((a, b) => b.bal - a.bal);
 }
 export const shopSort = (a, b) => (a.route || 'zzz').localeCompare(b.route || 'zzz') || (a.seq || 999) - (b.seq || 999) || a.name.localeCompare(b.name);
+const payTxt = (dlv) => {
+  const P = payOf(dlv), parts = [P.cash ? `नकद ${fmt(P.cash)}` : '', P.upiOk ? `UPI ${fmt(P.upiOk)}` : ''].filter(Boolean);
+  return [parts.length ? `मिला: ${parts.join(' + ')}` : '', P.upiPend ? `UPI ${fmt(P.upiPend)}: मिलने की जाँच बाकी, पक्का होने पर बाकी से घटेगा` : ''].filter(Boolean);
+};
 export const delivText = (row, items, { shop, name, bal, day, sc }) => {
   const [y, m, d] = day.split('-'), disc = (row.dlv && row.dlv.disc) || 0;
   return [`*${shop}*`, `${name} · ${d}/${m}/${y}`, '', ...rowLines(row, items, sc).map((l) => `${l.name} ${qn(l.qty)}${l.unit ? ' ' + l.unit : ''} = ${fmt(lineAmt(l))}`), '',
     disc ? `जोड़: ${fmt(rowGross(row, items, sc))}` : '', disc ? `छूट: − ${fmt(disc)}` : '',
-    `*आज का बिल: ${fmt(rowAmt(row, items, sc))}*`, row.dlv && row.dlv.pay ? `मिला: ${fmt(row.dlv.pay.amt)}` : '', Number.isFinite(bal) ? `*कुल बाकी: ${fmt(bal)}*` : ''].filter((x, i, a) => x !== '' || a[i - 1] !== '').join('\n');
+    `*आज का बिल: ${fmt(rowAmt(row, items, sc))}*`, ...payTxt(row.dlv), Number.isFinite(bal) ? `*कुल बाकी: ${fmt(bal)}*` : ''].filter((x, i, a) => x !== '' || a[i - 1] !== '').join('\n');
 };
