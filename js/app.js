@@ -13,7 +13,7 @@ import { mbToDD, parseCatalogMilk, MB_MILK } from './mbimport.js';
 import { monthReport, points } from './report.js';
 import { rowId, rowLines, rowAmt, rowEmpty, coTotals, coOrderText, coSum, itemOrderTxt, pkName, packsFor, crateBal, prevQ, collectList, shopSort, delivText } from './dist.js';
 import { parseSpeech } from './voice.js';
-import { parseCSV, parseXLSX, toParties, parsePDF } from './extimport.js';
+import { parseCSV, parseXLSXBook, readBackup, checkOk, decodeText, parsePDF } from './extimport.js';
 import { demoData } from './demo.js';
 import { nameMatches } from './names.js';
 import { billTotal, lineAmt, dayKey, addDays, dayCash, topItems, billText, parseBillSpeech, dayIndex, UNIT_LIST, perOf, stepOf, startQty, rateTxt, upperBal, stockOf, isLow, profitOf } from './shop.js';
@@ -1844,7 +1844,7 @@ function renderSheet() {
     <form data-form="entry-edit" style="display:flex;flex-direction:column;gap:.8rem">
     <div><label class="lbl" for="ea">${L('रकम', 'Amount')}</label><div class="field"><span class="muted">₹</span><input id="ea" name="amt" inputmode="decimal" value="${esc((e.amt / 100).toString())}"></div></div>
     <div><label class="lbl" for="en">${L('सामान / नोट', 'Items / note')}</label><div class="field"><input id="en" name="note" maxlength="80" value="${esc(e.note || '')}"></div></div>
-    ${e.kind === 'jama' ? `<div class="seg units">${PM3.map(([k, t]) => `<label><input type="radio" name="mode" value="${k}" ${(e.mode || 'cash') === k ? 'checked' : ''}><span>${t()}</span></label>`).join('')}</div>` : ''}
+    ${e.kind === 'jama' && !e.open ? `<div class="seg units">${PM3.map(([k, t]) => `<label><input type="radio" name="mode" value="${k}" ${(e.mode || 'cash') === k ? 'checked' : ''}><span>${t()}</span></label>`).join('')}</div>` : ''}
     ${e.edits ? `<div class="sub">${L('पहले', 'Before')}: ${e.edits.map((x) => fmt(x.amt)).join(' → ')}</div>` : ''}
     <p class="due" data-err style="margin:0;font-weight:600"></p>
     <div class="grid2"><button class="btn" type="button" data-act="entry-del" style="color:var(--due)">${L('मिटाएँ', 'Delete')}</button><button class="btn primary" type="submit">${L('बदलाव सेव', 'Save change')}</button></div></form>`;
@@ -2563,7 +2563,7 @@ async function onSubmit(ev) {
     const e = S.entries.find((x) => x.id === S.sheet.id);
     const amt = toPaise(d.amt);
     if (!(amt > 0)) return formErr(f, L('रकम सही लिखें', 'Enter a valid amount'));
-    const mode = e.kind === 'jama' ? d.mode || 'cash' : undefined;
+    const mode = e.kind === 'jama' && !e.open ? d.mode || 'cash' : undefined;
     const changed = amt !== e.amt || (d.note || '') !== (e.note || '') || (mode && mode !== (e.mode || 'cash'));
     if (changed) await putEntry({ ...e, amt, note: (d.note || '').trim(), ...(mode ? { mode } : {}), edits: [...(e.edits || []), { at: new Date().toISOString(), amt: e.amt, note: e.note || '', mode: e.mode }] });
     closeSheet(); render(); if (changed) toast(L('बदलाव सेव हो गया', 'Change saved'));
@@ -2779,25 +2779,43 @@ const ACT = {
   acct: (t) => { ASK.a = ''; ASK.q = ''; openSheet({ type: 'ask' }); askAI(t.dataset.q); },
   'gl-edit': () => { const f = document.querySelector('form[data-form="close"]'); if (f) { f.scrollIntoView({ behavior: 'smooth', block: 'center' }); const i = document.getElementById('gm'); if (i) setTimeout(() => i.focus(), 300); } },
   'ext-imp': () => pickFile('.pdf,.csv,.xlsx,application/pdf,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', async (f) => {
-    let L2 = null, SUP = [];
+    let L2 = null, SUP = [], R = { checks: [], warn: [] };
     toast(L('फ़ाइल पढ़ रहे हैं…', 'Reading file…'));
     try {
-      if (/\.pdf$/i.test(f.name) || f.type === 'application/pdf') { const r = await parsePDF(await f.arrayBuffer()); L2 = r.customers; SUP = r.suppliers.filter((x) => !S.suppliers.some((s) => !s.del && (s.name.trim().toLowerCase() === x.name.toLowerCase() || (x.phone && (s.phone || '').endsWith(x.phone))))); }
-      else L2 = toParties(/\.xlsx$/i.test(f.name) ? await parseXLSX(await f.arrayBuffer()) : parseCSV(await f.text()));
+      if (/\.pdf$/i.test(f.name) || f.type === 'application/pdf') { const r = await parsePDF(await f.arrayBuffer()); L2 = r.customers; SUP = r.suppliers; }
+      else {
+        let sheets;
+        if (/\.xlsx$/i.test(f.name)) sheets = await parseXLSXBook(await f.arrayBuffer());
+        else { const d = decodeText(await f.arrayBuffer()); if (d.bad) R.warn.push(L('फ़ाइल के कुछ अक्षर टूटे हैं (UTF-8 नहीं), नाम जाँच लें', 'Some letters are broken (not UTF-8), check names')); sheets = [{ name: f.name, rows: parseCSV(d.text) }]; }
+        const r = readBackup(sheets); L2 = r.customers; SUP = r.suppliers; R = { checks: r.checks, warn: [...R.warn, ...r.warn] };
+      }
     } catch (e) { logErr('ext-imp', e); }
-    if (!L2 || !L2.length) return toast(L('इसमें ग्राहक का नाम वाला कॉलम नहीं मिला — Excel (.xlsx) या CSV डालें', 'No customer name column found — use .xlsx or CSV'));
-    const have = new Set(live(S.customers).map((c) => (c.phone || '').slice(-10)).filter(Boolean)), haveN = new Set(live(S.customers).map((c) => c.name.trim().toLowerCase()));
-    const add = L2.filter((x) => !(x.phone && have.has(x.phone)) && !haveN.has(x.name.toLowerCase())), get = add.reduce((a, x) => a + Math.max(0, x.bal), 0), give = add.reduce((a, x) => a + Math.max(0, -x.bal), 0);
-    openSheet({ type: 'confirm', yes: L(`हाँ, ${add.length} ग्राहक डालें`, `Yes, import ${add.length}`), title: L(`${add.length} नए ग्राहक${SUP.length ? ` + ${SUP.length} सप्लायर` : ''} मिले`, `${add.length} new customers${SUP.length ? ` + ${SUP.length} suppliers` : ''}`),
-      text: L(`लेना है: ${fmt(Math.round(get * 100))} · एडवांस/देना: ${fmt(Math.round(give * 100))}। पहले से मौजूद ${L2.length - add.length} ग्राहक छोड़ दिए। कुछ नहीं मिटेगा।`, `To get: ${fmt(Math.round(get * 100))} · advance: ${fmt(Math.round(give * 100))}. ${L2.length - add.length} existing skipped.`),
+    if ((!L2 || !L2.length) && !SUP.length) return toast(L('इसमें ग्राहक का नाम वाला कॉलम नहीं मिला — Excel (.xlsx) या CSV डालें', 'No customer name column found — use .xlsx or CSV'));
+    L2 = L2 || [];
+    const nm = (x) => x.name.trim().toLowerCase(), ph = (x) => (x.phone || '').slice(-10);
+    // पहले से है? नंबर हो तो नंबर से मिलाओ, नहीं तो नाम से। नाम वही पर नंबर अलग = नया ग्राहक (सूची में दिखेगा)
+    const hasC = (x, list) => list.some((c) => x.phone ? ph(c) === x.phone : nm(c) === nm(x));
+    const add = L2.filter((x) => !hasC(x, live(S.customers))), skipC = L2.filter((x) => !add.includes(x));
+    const sNew = SUP.filter((x) => !hasC(x, S.suppliers.filter((s) => !s.del))), skipS = SUP.filter((x) => !sNew.includes(x));
+    const same = add.filter((x) => x.phone && live(S.customers).some((c) => nm(c) === nm(x) && ph(c) && ph(c) !== x.phone));
+    const P = (v) => Math.round(Math.abs(v) * 100), sum = (l, s) => l.filter((x) => s * x.bal > 0).reduce((a, x) => a + P(x.bal), 0);
+    const chk = R.checks.map((c) => { const ok = checkOk(c), w = c.sec === 'suppliers' ? L('सप्लायर', 'Suppliers') : L('ग्राहक', 'Customers'); return ok === null ? '' : ok ? `<li>✓ ${w}: ${L('फ़ाइल के जोड़ से पूरा मिला', 'matches file totals')}</li>` : `<li class="due">⚠ ${w}: ${L(`फ़ाइल में बाकी ${fmt(P(c.file.dueAmt))} (${c.file.dueCount}), पढ़ा ${fmt(c.got.dueAmt)} (${c.got.dueCount})`, `file due ${fmt(P(c.file.dueAmt))}, read ${fmt(c.got.dueAmt)}`)}</li>`; }).join('');
+    const warn = [...R.warn, ...same.map((x) => L(`"${x.name}" इसी नाम का ग्राहक पहले से है (अलग नंबर), नया जोड़ा`, `"${x.name}" exists with another number, added new`)), ...skipC.map((x) => L(`"${x.name}" पहले से है, छोड़ा`, `"${x.name}" already exists, skipped`)), ...skipS.map((x) => L(`सप्लायर "${x.name}" पहले से है, छोड़ा`, `Supplier "${x.name}" exists, skipped`))];
+    const text = `<ul style="margin:.3rem 0;padding-left:1.1rem">
+      <li>${L('ग्राहक', 'Customers')}: ${add.length} · ${L('लेना है', 'to get')} ${fmt(sum(add, 1))} (${add.filter((x) => x.bal > 0).length}) · ${L('एडवांस', 'advance')} ${fmt(sum(add, -1))} (${add.filter((x) => x.bal < 0).length})</li>
+      ${SUP.length ? `<li>${L('सप्लायर', 'Suppliers')}: ${sNew.length} · ${L('देना है', 'to pay')} ${fmt(sum(sNew, 1))}${sum(sNew, -1) ? ` · ${L('एडवांस दिया', 'advance')} ${fmt(sum(sNew, -1))}` : ''}</li>` : ''}${chk}</ul>
+      ${warn.length ? `<details${warn.length <= 3 ? ' open' : ''}><summary>⚠ ${L(`${warn.length} बातें देख लें`, `${warn.length} things to check`)}</summary><ul style="margin:.3rem 0;padding-left:1.1rem;max-height:9rem;overflow:auto">${warn.map((w) => `<li>${esc(w)}</li>`).join('')}</ul></details>` : ''}
+      <p class="sub" style="margin:.4rem 0 0">${L('पुराने ऐप की फ़ाइल में सिर्फ़ आज का बाकी है, पुराने लेन-देन नहीं। हर ग्राहक का बाकी "पुराना बाकी" बनकर जुड़ेगा, आज की बिक्री या गल्ले में नहीं गिनेगा। कुछ नहीं मिटेगा।', 'The old app file has only balances, not past transactions. Each balance is added as an opening balance and is not counted in today\'s sales or cash. Nothing is deleted.')}</p>`;
+    if (!add.length && !sNew.length) return openSheet({ type: 'confirm', yes: L('ठीक है', 'OK'), title: L('सब पहले से मौजूद हैं', 'All already exist'), text, run: async () => {} });
+    openSheet({ type: 'confirm', yes: L(`हाँ, ${add.length + sNew.length} डालें`, `Yes, import ${add.length + sNew.length}`), title: L(`${add.length} नए ग्राहक${sNew.length ? ` + ${sNew.length} सप्लायर` : ''} मिले`, `${add.length} new customers${sNew.length ? ` + ${sNew.length} suppliers` : ''}`), text,
       run: async () => {
-        const now = new Date().toISOString();
+        const now = new Date().toISOString(), note = L('पुराने ऐप से बाकी', 'Balance from old app');
         for (const x of add) {
           const c = { id: db.newId(), name: x.name, phone: x.phone, createdAt: now, src: 'ext' }; await putRec('customers', c);
-          if (x.bal) await putEntry({ id: db.newId(), cid: c.id, kind: x.bal > 0 ? 'udhar' : 'jama', amt: Math.round(Math.abs(x.bal) * 100), note: L('पुराने ऐप से बाकी', 'Balance from old app'), at: now, createdAt: now, mode: 'cash' });
+          if (x.bal) await putEntry({ id: db.newId(), cid: c.id, kind: x.bal > 0 ? 'udhar' : 'jama', amt: P(x.bal), note, at: now, createdAt: now, open: true });
         }
-        for (const x of SUP) { const sp = { id: db.newId(), name: x.name, phone: x.phone, items: [], createdAt: now, src: 'ext' }; await putRec('suppliers', sp); if (x.bal) await putRec('stx', { id: db.newId(), sid: sp.id, kind: x.bal > 0 ? 'buy' : 'pay', amt: Math.round(Math.abs(x.bal) * 100), note: L('पुराने ऐप से बाकी', 'Balance from old app'), at: now, ...(x.bal < 0 ? { from: 'upi' } : {}) }); }
-        toast(L(`✓ ${add.length} ग्राहक${SUP.length ? ` + ${SUP.length} सप्लायर` : ''} आ गए`, `✓ ${add.length} customers imported`)); go('#/khata');
+        for (const x of sNew) { const sp = { id: db.newId(), name: x.name, phone: x.phone, items: [], createdAt: now, src: 'ext' }; await putRec('suppliers', sp); if (x.bal) await putRec('stx', { id: db.newId(), sid: sp.id, kind: x.bal > 0 ? 'buy' : 'pay', amt: P(x.bal), note, at: now, open: true }); }
+        toast(L(`✓ ${add.length} ग्राहक${sNew.length ? ` + ${sNew.length} सप्लायर` : ''} आ गए`, `✓ ${add.length} customers imported`)); go('#/khata');
       } });
   }),
   'xn-chip': (t) => { const i = document.getElementById('xn'); if (i) { i.value = t.dataset.v; i.focus(); } },

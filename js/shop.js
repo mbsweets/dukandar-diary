@@ -43,7 +43,7 @@ export function dayIndex({ bills = [], entries = [], expenses = [], orders = [],
     d.billCount++;
     if (!d.firstBillAt || b.at < d.firstBillAt) d.firstBillAt = b.at;
   }
-  for (const e of entries) if (!e.del && e.kind === 'jama') { const d = get(e.at); d[e.mode === 'upi' ? 'upiCollect' : 'cashCollect'] += e.amt; if (e.mode === 'up') d.upDirect += e.amt; }
+  for (const e of entries) if (!e.del && !e.open && e.kind === 'jama') { const d = get(e.at); d[e.mode === 'upi' ? 'upiCollect' : 'cashCollect'] += e.amt; if (e.mode === 'up') d.upDirect += e.amt; }
   for (const x of expenses) {
     if (x.del) continue;
     const k = { home: 'homeExp', 'up-in': 'upIn', 'up-out': 'upOut' }[x.kind] || 'shopExp';
@@ -57,7 +57,7 @@ export function dayIndex({ bills = [], entries = [], expenses = [], orders = [],
   for (const x of days) for (const q of x.qs || []) if (!q.del) { const d = get(x.id + 'T12:00:00'); d[q.mode === 'upi' ? 'upiSales' : 'cashSales'] += q.amt; if (q.mode === 'up') d.upDirect += q.amt; }
   for (const x of days) if (x.closedAt && (x.xcash || x.xupi)) { const d = get(x.id + 'T12:00:00'); d.xcash += x.xcash || 0; d.xupi += x.xupi || 0; d.cashSales += x.xcash || 0; d.upiSales += x.xupi || 0; }
   // सप्लायर को दिया
-  for (const t of stx) if (!t.del && t.kind === 'pay') get(t.at)[t.from === 'upper' ? 'supUpper' : t.from === 'upi' ? 'supUpi' : t.from === 'home' ? 'supHome' : 'supCash'] += t.amt;
+  for (const t of stx) if (!t.del && !t.open && t.kind === 'pay') get(t.at)[t.from === 'upper' ? 'supUpper' : t.from === 'upi' ? 'supUpi' : t.from === 'home' ? 'supHome' : 'supCash'] += t.amt;
   return idx;
 }
 const netOf = (d) => d.cashSales + d.cashCollect + d.cashOrder - d.upDirect - d.shopExp - d.homeExp + d.expOff - d.supCash;

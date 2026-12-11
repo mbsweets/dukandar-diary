@@ -78,7 +78,7 @@ export function collectList(shops, entries, now = Date.now()) {
     const es = entries.filter((e) => e.cid === s.id && !e.del);
     const bal = es.reduce((t, e) => t + (e.kind === 'udhar' ? e.amt : -e.amt), 0);
     if (bal <= 0) continue;
-    const lastPay = es.filter((e) => e.kind === 'jama').map((e) => e.at).sort().pop();
+    const lastPay = es.filter((e) => e.kind === 'jama' && !e.open).map((e) => e.at).sort().pop();
     const firstDue = es.filter((e) => e.kind === 'udhar').map((e) => e.at).sort()[0];
     const since = Math.floor((now - new Date(lastPay || firstDue).getTime()) / 86400e3);
     const gap = s.cycle === 'month' ? 30 : s.cycle === 'week' ? 7 : 1;

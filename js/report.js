@@ -29,13 +29,13 @@ export function monthReport(month, st) {
     for (const l of row.dlv.lines) { const key = l.iid || l.name, x = items.get(key) || { name: l.name, unit: l.unit, qty: 0, amt: 0 }; x.qty += Number(l.qty); x.amt += lineAmt(l); items.set(key, x); }
   }
   for (const e of st.entries || []) {
-    if (e.del || !inM(e.at)) continue;
+    if (e.del || e.open || !inM(e.at)) continue;
     if (e.kind === 'jama') r.collect += e.amt;
     else if (!e.billId && !e.drow) r.gave += e.amt;
   }
   for (const o of st.orders || []) if (!o.del) for (const p of o.pays || []) if (p.mode !== 'khata' && inM(p.at)) r.orderIn += p.amt;
   for (const x of st.expenses || []) if (!x.del && inM(x.at)) { if (x.kind === 'home') r.homeExp += x.amt; else if (x.kind === 'shop' || !x.kind) r.shopExp += x.amt; }
-  for (const t of st.stx || []) if (!t.del && inM(t.at)) { if (t.kind === 'buy') r.buy += t.amt; else r.supPaid += t.amt; }
+  for (const t of st.stx || []) if (!t.del && !t.open && inM(t.at)) { if (t.kind === 'buy') r.buy += t.amt; else r.supPaid += t.amt; }
   for (const c of st.customers || []) if (!c.del && c.createdAt && inM(c.createdAt)) r.newCust++;
   r.items = [...items.values()].sort((a, b) => b.amt - a.amt).slice(0, 10);
   r.avg = r.bills ? Math.round(r.sales / r.bills) : 0;
