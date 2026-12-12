@@ -47,6 +47,8 @@ test('भुगतान पेज का लिंक: https, दबने व�
   assert.equal(P.pa, 'pk20@ybl'); assert.equal(P.am, '70.50'); assert.equal(P.pn, 'Maa Bhagwati');
   assert.match(P.upi, /^upi:\/\/pay\?pa=pk20%40ybl&pn=Maa\+Bhagwati&cu=INR&am=70\.50&tn=Khata\+Sudhir$/);
   assert.equal(payPageLink({ base, vpa: '', paise: 100 }), '');
+  const h = payParams(new URL(payPageLink({ base, vpa: 'ab@ybl', payee: '', paise: 100, shop: 'माँ भगवती' })).search);
+  assert.equal(h.sn, 'माँ भगवती'); assert.doesNotMatch(h.upi, /sn=|%E0/); // हिंदी नाम सिर्फ़ पेज पर, UPI लिंक में नहीं
   for (const bad of ['', '?pa=abc', '?pa=a@b&am=1e9', '?pa=<x>@ybl', '?pa=a@ybl&am=-5']) assert.equal(payParams(bad), null, bad);
 });
 

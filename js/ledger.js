@@ -97,11 +97,12 @@ export function upiLink({ vpa, payee, paise, note }) {
 }
 
 /** ग्राहक को भेजने वाला https लिंक: दबाने पर ऐप का भुगतान पेज खुलता है (QR + UPI ऐप वाला बटन)। WhatsApp में upi:// दबता नहीं, यह दबता है। */
-export function payPageLink({ base, vpa, payee, paise, note }) {
+export function payPageLink({ base, vpa, payee, paise, note, shop }) {
   if (!vpa || !base) return '';
   const p = new URLSearchParams({ pa: vpa, ...(payee ? { pn: payee } : {}) });
   if (paise > 0) p.set('am', upiAmount(paise));
   if (note) p.set('tn', note);
+  if (shop && shop !== payee) p.set('sn', shop.slice(0, 60)); // पेज पर दिखने वाला दुकान का नाम (हिंदी भी); UPI में नहीं जाता
   return base + '?' + p.toString();
 }
 
@@ -110,11 +111,11 @@ export function payParams(search) {
   const q = new URLSearchParams(search || ''), pa = (q.get('pa') || '').trim(), am = (q.get('am') || '').trim();
   if (!/^[A-Za-z0-9._-]{2,256}@[A-Za-z][A-Za-z0-9.-]{1,64}$/.test(pa)) return null;
   if (am && !/^\d{1,7}(\.\d{1,2})?$/.test(am)) return null;
-  const pn = (q.get('pn') || '').slice(0, 80), tn = (q.get('tn') || '').slice(0, 80);
+  const pn = (q.get('pn') || '').slice(0, 80), tn = (q.get('tn') || '').slice(0, 80), sn = (q.get('sn') || '').slice(0, 60);
   const u = new URLSearchParams({ pa, ...(pn ? { pn } : {}), cu: 'INR' });
   if (am) u.set('am', am);
   if (tn) u.set('tn', tn);
-  return { pa, pn, am, tn, upi: 'upi://pay?' + u.toString() };
+  return { pa, pn, am, tn, sn, upi: 'upi://pay?' + u.toString() };
 }
 
 /** विनम्र रिमाइंडर संदेश। */

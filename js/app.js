@@ -130,7 +130,7 @@ const ascii = (t) => { const x = String(t || '').replace(/[^\x20-\x7E]/g, '').re
 const upiFor = (paise, note) => (S.set.shop.vpa ? upiLink({ vpa: S.set.shop.vpa, payee: ascii(shopName()), paise, note: ascii(note) }) : '');
 // भुगतान पेज: ऐप जिस साइट से चल रहा है वहीं का pay.html (APK या लोकल में चलने पर live साइट वाला)
 const PAY_PAGE = location.protocol === 'https:' && !/^(localhost|127\.)/.test(location.hostname) ? new URL('pay.html', location.href).href : 'https://mbsweets.github.io/dukandar-diary/pay.html';
-const payLink = (paise, note) => (S.set.shop.vpa && paise > 0 ? payPageLink({ base: PAY_PAGE, vpa: S.set.shop.vpa, payee: ascii(shopName()), paise, note: ascii(note) }) : '');
+const payLink = (paise, note) => (S.set.shop.vpa && paise > 0 ? payPageLink({ base: PAY_PAGE, vpa: S.set.shop.vpa, payee: ascii(shopName()), paise, note: ascii(note), shop: shopName() }) : '');
 const qrFor = (paise, note) => (S.set.shop.vpa && paise > 0 ? { link: upiFor(paise, note), amt: paise, vpa: S.set.shop.vpa } : null);
 const PM3 = [['cash', () => L('💵 काउंटर', '💵 Counter')], ['up', () => L('🔝 ऊपर गल्ला', '🔝 Kept-aside')], ['upi', () => '📱 UPI']];
 const ordMode0 = () => 'cash';

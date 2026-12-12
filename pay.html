@@ -34,7 +34,7 @@ const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls)
 if (!P) {
   card.append(el('p', 'bad', 'यह भुगतान लिंक अधूरा या ग़लत है। दुकान से नया लिंक माँगें।'));
 } else {
-  document.getElementById('who').textContent = P.pn || P.pa;
+  document.getElementById('who').textContent = P.sn || P.pn || P.pa;
   document.getElementById('amt').textContent = P.am ? '₹' + P.am : '';
   const q = el('div', 'qr'); q.innerHTML = qrSvg(P.upi); card.append(q);
   card.append(el('div', 'vpa', 'UPI ID: ' + P.pa));
