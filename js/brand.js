@@ -491,9 +491,7 @@ export async function photoPoster(o) {
     const k = Math.max(W / ph.width, H / ph.height), w = ph.width * k, h = ph.height * k;
     ctx.drawImage(ph, (W - w) / 2, (H - h) / 2, w, h);
   } else { // फ़ोटो न हो तो रंगीन पृष्ठभूमि
-    const [c1, c2] = FEST_BG[o.fk] || (o.kind === 'quote' ? ['#F59E0B', '#B4410E'] : o.kind === 'item' ? ['#7A1F1F', '#3B0D0D'] : FEST_BG.fest);
-    ctx.fillStyle = grd(ctx, 0, 0, W, H, c1, c2); ctx.fillRect(0, 0, W, H);
-    ctx.globalAlpha = 0.1; ctx.strokeStyle = '#FFFFFF'; for (let r = 80; r < 760; r += 64) { ctx.lineWidth = 10; ctx.beginPath(); ctx.arc(W / 2, 700, r, 0, Math.PI * 2); ctx.stroke(); } ctx.globalAlpha = 1;
+    drawScene(ctx, o, H);
   }
   // ऊपर और नीचे हल्का अँधेरा, ताकि लिखा साफ़ पढ़ा जाए
   let g = ctx.createLinearGradient(0, 0, 0, 380); g.addColorStop(0, 'rgba(0,0,0,.55)'); g.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, 380);
@@ -525,6 +523,43 @@ export async function photoPoster(o) {
   if (qs) drawQR(ctx, o.qr, W - P + 16 - 22 - qs, fy + 22, qs);
   font(ctx, 400, 26); text(ctx, L('दुकानदार डायरी ऐप से बना', 'Made with Dukandar Diary'), W / 2, H - 34, 'center', 'rgba(255,255,255,.75)');
   return new Promise((res, rej) => cv.toBlob((bl) => (bl ? res(bl) : rej(new Error('blob'))), 'image/jpeg', 0.9));
+}
+// फ़ोटो न हो तो कोड से बना दृश्य: सुविचार = सूर्योदय, दिन/त्योहार = मंडला और चमक, आज की ख़ास = गरम रोशनी
+function drawScene(ctx, o, H) {
+  let seed = 11 + (o.title || '').length; const rnd = () => ((seed = (seed * 9301 + 49297) % 233280) / 233280);
+  const cx = W / 2;
+  if (o.kind === 'quote') {
+    ctx.fillStyle = grd(ctx, 0, 0, 0, H, '#FF8A3D', '#FFD9A0'); ctx.fillRect(0, 0, W, H);
+    ctx.save(); ctx.globalAlpha = 0.22; ctx.strokeStyle = '#FFF4D6'; ctx.lineWidth = 6;
+    for (let i = 0; i < 18; i++) { const a = Math.PI + (i * Math.PI) / 17; ctx.beginPath(); ctx.moveTo(cx, 720); ctx.lineTo(cx + Math.cos(a) * 900, 720 + Math.sin(a) * 900); ctx.stroke(); }
+    ctx.restore();
+    const sg = ctx.createRadialGradient(cx, 720, 40, cx, 720, 260); sg.addColorStop(0, '#FFF6C9'); sg.addColorStop(0.55, '#FFD45E'); sg.addColorStop(1, 'rgba(255,212,94,0)');
+    ctx.fillStyle = sg; ctx.beginPath(); ctx.arc(cx, 720, 260, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#FFE58A'; ctx.beginPath(); ctx.arc(cx, 720, 150, 0, Math.PI * 2); ctx.fill();
+    const hill = (y, amp, col) => { ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(0, H); ctx.lineTo(0, y); for (let x = 0; x <= W; x += 60) ctx.lineTo(x, y - Math.sin(x / 170 + amp) * 70); ctx.lineTo(W, H); ctx.closePath(); ctx.fill(); };
+    hill(900, 1, '#E0763A'); hill(1000, 3, '#C25A2C'); hill(1110, 5, '#8E3B1E');
+    ctx.strokeStyle = 'rgba(90,40,20,.6)'; ctx.lineWidth = 4; for (let i = 0; i < 5; i++) { const x = 160 + rnd() * 760, y = 300 + rnd() * 200; ctx.beginPath(); ctx.arc(x - 14, y, 14, Math.PI * 1.1, Math.PI * 1.9); ctx.arc(x + 14, y, 14, Math.PI * 1.1, Math.PI * 1.9); ctx.stroke(); }
+  } else if (o.kind === 'item') {
+    ctx.fillStyle = grd(ctx, 0, 0, W, H, '#8A3B12', '#2B0E06'); ctx.fillRect(0, 0, W, H);
+    for (let i = 0; i < 22; i++) { const x = rnd() * W, y = rnd() * H * 0.75, r = 40 + rnd() * 160, g = ctx.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, 'rgba(255,200,110,.35)'); g.addColorStop(1, 'rgba(255,200,110,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); }
+    ctx.fillStyle = 'rgba(255,215,140,.18)'; ctx.beginPath(); ctx.ellipse(cx, 980, 420, 120, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(255,230,180,.28)'; ctx.beginPath(); ctx.ellipse(cx, 960, 330, 80, 0, 0, Math.PI * 2); ctx.fill();
+  } else {
+    const [c1, c2, ac] = FEST_BG[o.fk] || (o.kind === 'week' ? ['#6B1238', '#2A0718', '#F4C46B'] : FEST_BG.fest);
+    const bg = ctx.createRadialGradient(cx, 700, 60, cx, 800, 1300); bg.addColorStop(0, c1); bg.addColorStop(1, c2); ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+    ctx.save(); ctx.translate(cx, 700);
+    for (let ring = 0; ring < 3; ring++) { const n = 12 + ring * 6, R = 200 + ring * 150; ctx.globalAlpha = 0.18 - ring * 0.04; ctx.fillStyle = ac;
+      for (let i = 0; i < n; i++) { ctx.rotate((Math.PI * 2) / n); ctx.beginPath(); ctx.ellipse(0, -R, 34 + ring * 10, 110 + ring * 30, 0, 0, Math.PI * 2); ctx.fill(); } }
+    ctx.globalAlpha = 0.9; ctx.fillStyle = ac; ctx.beginPath(); ctx.arc(0, 0, 120, 0, Math.PI * 2); ctx.fill();
+    ctx.globalAlpha = 1; ctx.fillStyle = c2; ctx.beginPath(); ctx.arc(0, 0, 92, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+    for (let i = 0; i < 70; i++) { ctx.globalAlpha = 0.2 + rnd() * 0.6; ctx.fillStyle = ac; ctx.beginPath(); ctx.arc(rnd() * W, rnd() * H * 0.62, 2 + rnd() * 5, 0, Math.PI * 2); ctx.fill(); }
+    ctx.globalAlpha = 1;
+    for (let i = 0; i < 5; i++) { const x = 140 + i * 200, y = 1180; // दीये
+      ctx.fillStyle = '#B4541C'; ctx.beginPath(); ctx.ellipse(x, y, 62, 26, 0, 0, Math.PI); ctx.fill();
+      const fl = ctx.createRadialGradient(x, y - 40, 2, x, y - 40, 60); fl.addColorStop(0, 'rgba(255,240,180,.95)'); fl.addColorStop(1, 'rgba(255,170,60,0)'); ctx.fillStyle = fl; ctx.beginPath(); ctx.arc(x, y - 40, 60, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#FFD45E'; ctx.beginPath(); ctx.ellipse(x, y - 30, 12, 26, 0, 0, Math.PI * 2); ctx.fill(); }
+  }
 }
 /** अपनी फ़ोटो → 1080 चौड़ी JPEG (data URL), पोस्टर के लिए। */
 export async function photoFromFile(file) {
