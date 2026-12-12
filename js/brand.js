@@ -352,7 +352,7 @@ export async function remindImage(o) {
   const ctx = cv.getContext('2d'); ctx.textBaseline = 'alphabetic'; ctx.fillStyle = '#FFFFFF'; ctx.fillRect(0, 0, W, H);
   // ऊपर: बड़ी रकम
   ctx.fillStyle = T.head; ctx.fillRect(0, 0, W, 330);
-  font(ctx, 600, 34); text(ctx, fit(ctx, `${o.cust.name} · ${L('बाकी भुगतान', 'Payment due')}`, W - 2 * P), W / 2, 92, 'center', '#FFFFFF');
+  font(ctx, 600, 34); text(ctx, fit(ctx, o.head || `${o.cust.name} · ${L('बाकी भुगतान', 'Payment due')}`, W - 2 * P), W / 2, 92, 'center', '#FFFFFF');
   font(ctx, 800, 120, true); text(ctx, fmt(o.bal), W / 2, 225, 'center', '#FFFFFF');
   if (o.age) { font(ctx, 700, 30); const w = ctx.measureText(o.age).width + 60; round(ctx, (W - w) / 2, 255, w, 52, 26, 'rgba(255,255,255,.18)'); text(ctx, o.age, W / 2, 291, 'center', '#FFFFFF'); }
   let y = 380;
@@ -481,10 +481,12 @@ export async function posterImage(o) {
 }
 
 /** फ़ाइल शेयर (WhatsApp वगैरह); न हो सके तो डाउनलोड। */
-export async function shareFile(blob, name, title) {
+export async function shareFile(blob, name, title, text) {
   const file = new File([blob], name, { type: blob.type });
   if (navigator.canShare && navigator.canShare({ files: [file] })) {
-    try { await navigator.share({ files: [file], title }); return 'shared'; } catch (e) { if (e && e.name === 'AbortError') return 'cancel'; }
+    // text = फ़ोटो के साथ जाने वाला संदेश (WhatsApp में फ़ोटो के नीचे caption बनकर जाता है)
+    const data = text && navigator.canShare({ files: [file], text }) ? { files: [file], title, text } : { files: [file], title };
+    try { await navigator.share(data); return 'shared'; } catch (e) { if (e && e.name === 'AbortError') return 'cancel'; }
   }
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 4000);

@@ -1,6 +1,6 @@
 import * as db from './store.js';
 import { toPaise, fmt } from './money.js';
-import { summary, account, timeline, filterRows, reminderText, entryText, cleanPhone, live, upiLink } from './ledger.js';
+import { summary, account, timeline, filterRows, reminderText, entryText, cleanPhone, live, upiLink, qrCaption } from './ledger.js';
 import { qrSvg } from './qr.js';
 import * as cloud from './cloud.js';
 import { GST_RATES, GSTIN_RE, gstCalc, gstMonth, csv, rup, half } from './gst.js';
@@ -24,7 +24,7 @@ import { drawLogo2, drawIcon, variants, ICON_FOR } from './logogen.js';
 import { BILL_THEMES, LOGO_COLORS, LOGO_DESIGNS, defaultLetters, drawLogo, fontsReady, logoFromFile, signFromFile, trimCanvas, billImage, remindImage, statementImage, posterImage, statusImage, shareFile } from './brand.js';
 import { festOn, upcoming, greetFor, QUOTES, quoteIndex } from './days.js';
 
-const VERSION = '1.8.0';
+const VERSION = '1.8.1';
 const DEF = { lang: 'hi', mode: 'full', shop: { name: '', owner: '', phone: '', vpa: '', addr: '', fssai: '' }, large: false, demo: false, onboarded: false, wa: true, billTheme: 'maroon', welcome: 0, cash: null, cat: '' };
 const S = { brand: { logo: '', sign: '', logoCfg: null }, set: structuredClone(DEF), customers: [], entries: [], items: [], bills: [], expenses: [], days: [], orders: [], suppliers: [], stx: [], drows: [], ui: { q: '', tab: 'all' }, entry: null, bill: null, galla: {}, sheet: null, pickMode: 'full' };
 const $app = document.getElementById('app');
@@ -688,6 +688,20 @@ const SAMPLE_BILL = () => ({ no: 101, at: new Date().toISOString(), pay: 'udhar'
   get total() { return billTotal(this.lines); } });
 async function billPreview() {
   const sh = S.sheet; if (!sh || sh.type !== 'billimg') return;
+  if (sh.qamt) { // बिल/ऑर्डर का QR: रकम और QR वाली फ़ोटो (कच्चे upi:// टेक्स्ट की जगह)
+    const theme = S.set.billTheme || 'maroon', img = $sheet.querySelector('#billprev');
+    const key = `q${sh.qamt}|${sh.qnote}|${theme}|${S.set.lang}|${S.set.shop.vpa || ''}|${S.brand.logo.length}`;
+    if (BIMG.key === key && BIMG.url) { if (img) img.src = BIMG.url; return; }
+    BIMG.key = key; BIMG.blob = null; if (img) img.style.opacity = '.35';
+    try {
+      const blob = await remindImage({ shop: shopForImg(), cust: { name: '' }, head: `${shopName()} · ${L('भुगतान', 'Payment')}`, bal: sh.qamt, age: '', qr: qrFor(sh.qamt, sh.qnote), payee: S.set.shop.owner || shopName(), logo: S.brand.logo, theme, en: S.set.lang === 'en' });
+      if (BIMG.key !== key) return;
+      if (BIMG.url) URL.revokeObjectURL(BIMG.url);
+      BIMG.blob = blob; BIMG.url = URL.createObjectURL(blob);
+      const im = $sheet.querySelector('#billprev'); if (im) { im.src = BIMG.url; im.style.opacity = '1'; }
+    } catch (e) { BIMG.key = ''; toast(L('फ़ोटो नहीं बन पाई', 'Could not make the image')); }
+    return;
+  }
   if (sh.rcid) { // उधार रिमाइंडर फ़ोटो: बड़ी रकम, QR (UPI ID सेटिंग से), कितने दिन से बाकी
     const rc = cust(sh.rcid); if (!rc) return;
     const A = dueAge(entriesOf(rc.id)), theme = S.set.billTheme || 'maroon', img = $sheet.querySelector('#billprev');
@@ -2026,12 +2040,13 @@ function renderSheet() {
     <form data-form="opening" style="display:flex;flex-direction:column;gap:.8rem"><div class="field"><span class="muted">₹</span><input name="amt" inputmode="decimal" maxlength="9" value="${esc(String(g.opening / 100))}" data-autofocus></div>
     <p class="due" data-err style="margin:0;font-weight:600"></p><button class="btn primary block" type="submit">${L('सेव करें', 'Save')}</button></form>`;
   } else if (sh.type === 'billimg') {
-    body = `<div class="row between"><h2 class="h2">${sh.rcid ? L('रिमाइंडर की फ़ोटो', 'Reminder image') : sh.did ? L('डिलीवरी बिल की फ़ोटो', 'Delivery bill image') : sh.cid ? L('खाते की फ़ोटो', 'Account image') : sh.oid ? L('ऑर्डर की फ़ोटो', 'Order image') : sh.id ? L('बिल की फ़ोटो', 'Bill image') : L('नमूना बिल', 'Sample bill')}</h2><button class="icon-btn plain" data-act="sheet-close" aria-label="${L('बंद करें', 'Close')}">✕</button></div>
+    body = `<div class="row between"><h2 class="h2">${sh.qamt ? L('QR की फ़ोटो', 'QR image') : sh.rcid ? L('रिमाइंडर की फ़ोटो', 'Reminder image') : sh.did ? L('डिलीवरी बिल की फ़ोटो', 'Delivery bill image') : sh.cid ? L('खाते की फ़ोटो', 'Account image') : sh.oid ? L('ऑर्डर की फ़ोटो', 'Order image') : sh.id ? L('बिल की फ़ोटो', 'Bill image') : L('नमूना बिल', 'Sample bill')}</h2><button class="icon-btn plain" data-act="sheet-close" aria-label="${L('बंद करें', 'Close')}">✕</button></div>
     <div class="theme-grid small">${Object.keys(BILL_THEMES).map(swatch).join('')}</div>
     <div class="bill-prev"><img id="billprev" alt="${L('बिल', 'Bill')}"></div>
     ${sh.cid ? `<button class="btn small plain" data-act="stmt-share" style="align-self:center">${L('टेक्स्ट में भेजें', 'Send as text')}</button>` : ''}
     ${(sh.did || sh.rcid) && !S.set.shop.vpa ? `<p class="sub" style="margin:0;text-align:center">${L('फ़ोटो पर QR के लिए सेटिंग में अपनी UPI ID भरें।', 'Add your UPI ID in settings to show a QR on the image.')}</p>` : ''}
-    ${sh.id || sh.oid || sh.cid || sh.did || sh.rcid ? `<button class="btn primary block" data-act="billimg-send">${ic('wa', 20)} ${L('भेजें — WhatsApp या कोई भी ऐप', 'Send — WhatsApp or any app')}</button>` : `<a class="btn block" href="#/brand" data-act="sheet-go">${L('लोगो / सिग्नेचर बदलें', 'Change logo / signature')}</a>`}`;
+    ${sh.cap ? `<div class="card sand" style="margin:0"><div class="sub" style="font-weight:700">${L('फ़ोटो के साथ यह संदेश जाएगा', 'This message goes with the photo')}</div><div style="font-size:.9rem;white-space:pre-line">${esc(sh.cap)}</div></div><p class="sub" style="margin:0;text-align:center">${L('भेजें दबाकर WhatsApp चुनें, फिर ग्राहक की चैट चुनें।', 'Tap Send, pick WhatsApp, then pick the customer chat.')}</p>` : ''}
+    ${sh.id || sh.oid || sh.cid || sh.did || sh.rcid || sh.qamt ? `<button class="btn primary block" data-act="billimg-send">${ic('wa', 20)} ${L('भेजें — WhatsApp या कोई भी ऐप', 'Send — WhatsApp or any app')}</button>` : `<a class="btn block" href="#/brand" data-act="sheet-go">${L('लोगो / सिग्नेचर बदलें', 'Change logo / signature')}</a>`}`;
   } else if (sh.type === 'co') {
     const c = sh.id ? cosList().find((x) => x.id === sh.id) : { name: '', pack: 'crate', phone: '' };
     body = `<h2 class="h2">${sh.id ? L('कंपनी बदलें', 'Edit company') : L('नई कंपनी', 'New company')}</h2><form data-form="co" style="display:flex;flex-direction:column;gap:.8rem">
@@ -2103,7 +2118,7 @@ function renderSheet() {
     body = `<div class="row between"><h2 class="h2">${L('स्कैन करके पैसे भेजें', 'Scan to pay')}</h2><button class="icon-btn plain" data-act="sheet-close" aria-label="${L('बंद करें', 'Close')}">✕</button></div>
     <div class="qr-big">${qrSvg(upiFor(sh.amt, sh.note))}</div>
     <div style="text-align:center"><div class="big">${fmt(sh.amt)}</div><div class="sub">${esc(shopName())} · UPI: ${esc(S.set.shop.vpa)}</div><div class="sub">PhonePe · Google Pay · Paytm · BHIM</div></div>
-    <button class="btn block" data-act="qr-share">${L('पेमेंट लिंक भेजें', 'Send payment link')}</button>`;
+    <button class="btn block" data-act="qr-share">${ic('wa', 20)} ${L('QR फ़ोटो भेजें', 'Send QR image')}</button>`;
   } else if (sh.type === 'opay') {
     const o = S.orders.find((x) => x.id === sh.id), due = oDue(o);
     body = `<h2 class="h2">${L('ऑर्डर', 'Order')} #${o.no} · ${L('पैसा लिया', 'Payment')}</h2><form data-form="opay" style="display:flex;flex-direction:column;gap:.8rem">
@@ -2326,11 +2341,17 @@ async function saveEntry() {
   const e = { id: db.newId(), cid: c.id, kind: E.kind, amt, note: E.note.trim(), at, createdAt: now.toISOString(), ...(E.kind === 'jama' ? { mode: E.mode || 'cash' } : {}) };
   const after = account(entriesOf(c.id)).bal + (e.kind === 'udhar' ? amt : -amt);
   const p = putEntry(e);
-  if (S.set.wa && c.phone) waOpen(c.phone, entryText({ shop: shopName(), name: c.name.split(' ')[0], kind: e.kind, amt, after, lang: S.set.lang }));
+  const msg = S.set.wa && c.phone ? entryText({ shop: shopName(), name: c.name.split(' ')[0], kind: e.kind, amt, after, lang: S.set.lang }) : '';
+  // बाकी है और UPI ID है: सेव के बाद QR वाली फ़ोटो खुलेगी, संदेश उसके साथ जाएगा। नहीं तो पहले जैसा सिर्फ़ संदेश।
+  const imgAfter = msg && S.set.shop.vpa && after > 0 ? { type: 'billimg', rcid: c.id, cap: msg } : null;
+  if (msg && !imgAfter) waOpen(c.phone, msg);
   await p;
   S.entry = null;
   toast(L('सेव हो गया', 'Saved') + ' · ' + fmt(amt));
-  if (NAV.length > 1 && NAV[NAV.length - 2] === '#/c/' + c.id) history.back(); else go('#/c/' + c.id, true);
+  if (NAV.length > 1 && NAV[NAV.length - 2] === '#/c/' + c.id) {
+    if (imgAfter) addEventListener('hashchange', () => setTimeout(() => openSheet(imgAfter), 0), { once: true });
+    history.back();
+  } else { go('#/c/' + c.id, true); if (imgAfter) openSheet(imgAfter); }
 }
 
 const rateLbl = (u) => (perOf(u) === 100 ? L(`दाम (100 ${u} का)`, `Price (per 100 ${u})`) : L(`दाम (1 ${u} का)`, `Price (per ${u})`)) + ' *';
@@ -2801,7 +2822,10 @@ const ACT = {
   mic: () => startMic(),
   'wa-toggle': async () => { S.set.wa = !S.set.wa; await saveSet(); render(); },
   'entry-save': saveEntry,
-  'remind-wa': () => { const c = cust(route().id); waOpen(c.phone, reminder(c, account(entriesOf(c.id)).bal)); },
+  'remind-wa': () => { // UPI ID है तो QR वाली फ़ोटो + संदेश साथ में; नहीं तो सिर्फ़ संदेश
+    const c = cust(route().id), bal = account(entriesOf(c.id)).bal;
+    if (S.set.shop.vpa && bal > 0) openSheet({ type: 'billimg', rcid: c.id, cap: reminder(c, bal) }); else waOpen(c.phone, reminder(c, bal));
+  },
   'remind-sms': () => { const c = cust(route().id); const body = encodeURIComponent(reminder(c, account(entriesOf(c.id)).bal)); location.href = c.phone ? `sms:+91${c.phone}?body=${body}` : `sms:?body=${body}`; },
   'upi-share': () => { if (!S.set.shop.vpa) { toast(L('पहले "और" में अपनी UPI ID जोड़ें', 'Add your UPI ID in More first')); openSheet({ type: 'shop' }); return; } const c = cust(route().id); shareText(reminder(c, account(entriesOf(c.id)).bal), shopName()); },
   'stmt-share': () => {
@@ -2851,9 +2875,12 @@ const ACT = {
   'dlv-img': () => openSheet({ type: 'billimg', did: S.sheet.id }),
   'billimg-send': async () => {
     if (!BIMG.blob) { toast(L('फ़ोटो बन रही है, एक पल…', 'Preparing image…')); return; }
-    const sh = S.sheet, no = sh.rcid ? (cust(sh.rcid).name || '').replace(/\s+/g, '-') : sh.did ? sh.did.replace(/[^0-9a-z-]/gi, '-') : sh.cid ? (cust(sh.cid).name || '').replace(/\s+/g, '-') : sh.oid ? S.orders.find((x) => x.id === sh.oid).no : S.bills.find((x) => x.id === sh.id).no;
-    const r = await shareFile(BIMG.blob, `${sh.rcid ? 'yaad' : sh.did ? 'bill' : sh.cid ? 'hisaab' : sh.oid ? 'order' : 'bill'}-${no}.png`, shopName());
-    if (r === 'download') toast(L('फ़ोटो डाउनलोड हो गई — WhatsApp में भेज दें', 'Image downloaded — send it on WhatsApp'));
+    const sh = S.sheet, no = sh.qamt ? String(sh.qamt / 100) : sh.rcid ? (cust(sh.rcid).name || '').replace(/\s+/g, '-') : sh.did ? sh.did.replace(/[^0-9a-z-]/gi, '-') : sh.cid ? (cust(sh.cid).name || '').replace(/\s+/g, '-') : sh.oid ? S.orders.find((x) => x.id === sh.oid).no : S.bills.find((x) => x.id === sh.id).no;
+    const r = await shareFile(BIMG.blob, `${sh.qamt ? 'qr' : sh.rcid ? 'yaad' : sh.did ? 'bill' : sh.cid ? 'hisaab' : sh.oid ? 'order' : 'bill'}-${no}.png`, shopName(), sh.cap || '');
+    if (r === 'download') {
+      if (sh.cap) { try { await navigator.clipboard.writeText(sh.cap); } catch (e) { /* कॉपी न हो तो भी फ़ोटो तो है */ } }
+      toast(sh.cap ? L('फ़ोटो डाउनलोड हो गई, संदेश कॉपी हो गया — WhatsApp में फ़ोटो जोड़कर भेजें', 'Image downloaded, message copied — attach the image in WhatsApp') : L('फ़ोटो डाउनलोड हो गई — WhatsApp में भेज दें', 'Image downloaded — send it on WhatsApp'));
+    }
   },
   'sheet-go': (t, ev) => { ev.preventDefault(); closeSheetGo(t.getAttribute('href')); },
   wgo: (t, ev) => { ev.preventDefault(); go(t.getAttribute('href'), true); },
@@ -3172,8 +3199,12 @@ const ACT = {
   'co-add': () => openSheet({ type: 'co' }),
   'co-edit': (t) => openSheet({ type: 'co', id: t.dataset.k }),
   'show-qr': (t) => { if (needVpa()) return; const sh = { type: 'qr', amt: +t.dataset.amt, note: t.dataset.note || 'Bill' }; if (S.sheet) { S.sheet = sh; renderSheet(); } else openSheet(sh); },
-  'qr-cust': () => { if (needVpa()) return; const c = cust(route().id); openSheet({ type: 'qr', amt: account(entriesOf(c.id)).bal, note: 'Khata ' + c.name }); },
-  'qr-share': () => { const sh = S.sheet; shareText(`${shopName()}\n${L('भुगतान', 'Payment')}: ${fmt(sh.amt)}\n${upiFor(sh.amt, sh.note)}`, shopName()); },
+  'qr-cust': () => { if (needVpa()) return; const c = cust(route().id); openSheet({ type: 'qr', amt: account(entriesOf(c.id)).bal, note: 'Khata ' + c.name, cid: c.id }); },
+  'qr-share': () => { // कच्चा upi:// टेक्स्ट नहीं: QR वाली फ़ोटो, संदेश उसके साथ
+    const sh = S.sheet, c = sh.cid && cust(sh.cid);
+    S.sheet = c ? { type: 'billimg', rcid: c.id, cap: reminder(c, sh.amt) } : { type: 'billimg', qamt: sh.amt, qnote: sh.note, cap: qrCaption({ shop: shopName(), paise: sh.amt, vpa: S.set.shop.vpa, lang: S.set.lang }) };
+    renderSheet();
+  },
   'stmt-img': () => openSheet({ type: 'billimg', cid: route().id }),
   'rem-img': () => openSheet({ type: 'billimg', rcid: route().id }),
   'dret-open': () => openSheet({ type: 'dret', cid: route().id }),

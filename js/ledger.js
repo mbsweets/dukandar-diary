@@ -105,6 +105,13 @@ export function reminderText({ shop, name, bal, lang = 'hi', link = '' }) {
   return `नमस्ते ${name} जी, ${shop} में आपका ${amt} बकाया है। सुविधा हो तो चुका दीजिए।` + (link ? `\nयहाँ से भेजें: ${link}` : '') + `\nधन्यवाद।`;
 }
 
+/** QR फ़ोटो के साथ जाने वाला संदेश: रकम और UPI ID, पर कच्चा upi:// लिंक नहीं (WhatsApp में वह दबता नहीं)। */
+export function qrCaption({ shop, paise, vpa, lang = 'hi' }) {
+  return lang === 'en'
+    ? `${shop}\nPayment: ${fmt(paise)}\nScan the QR in the photo with any UPI app.${vpa ? `\nUPI ID: ${vpa}` : ''}`
+    : `${shop}\nभुगतान: ${fmt(paise)}\nफ़ोटो वाला QR किसी भी UPI ऐप से स्कैन करें।${vpa ? `\nUPI ID: ${vpa}` : ''}`;
+}
+
 /** हर एंट्री के बाद ग्राहक को जाने वाला छोटा संदेश। */
 export function entryText({ shop, name, kind, amt, after, lang = 'hi' }) {
   if (lang === 'en') {
