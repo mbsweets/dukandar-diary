@@ -353,7 +353,7 @@ export async function remindImage(o) {
   // ऊपर: बड़ी रकम
   ctx.fillStyle = T.head; ctx.fillRect(0, 0, W, 330);
   font(ctx, 600, 34); text(ctx, fit(ctx, o.head || `${o.cust.name} · ${L('बाकी भुगतान', 'Payment due')}`, W - 2 * P), W / 2, 92, 'center', '#FFFFFF');
-  font(ctx, 800, 120, true); text(ctx, fmt(o.bal), W / 2, 225, 'center', '#FFFFFF');
+  font(ctx, 800, 120, true); text(ctx, fmt(o.big !== undefined ? o.big : o.bal), W / 2, 225, 'center', '#FFFFFF');
   if (o.age) { font(ctx, 700, 30); const w = ctx.measureText(o.age).width + 60; round(ctx, (W - w) / 2, 255, w, 52, 26, 'rgba(255,255,255,.18)'); text(ctx, o.age, W / 2, 291, 'center', '#FFFFFF'); }
   let y = 380;
   if (o.qr) {
@@ -365,14 +365,14 @@ export async function remindImage(o) {
     font(ctx, 700, 28); text(ctx, 'BHIM · PhonePe · Paytm · Google Pay', W / 2, y, 'center', T.acc); y += 30;
     font(ctx, 400, 24); text(ctx, L('किसी भी UPI ऐप से स्कैन करके भुगतान करें', 'Scan with any UPI app to pay'), W / 2, y + 30, 'center', T.muted); y += 62;
     font(ctx, 700, 26); text(ctx, L('दुकानदार डायरी ऐप', 'Dukandar Diary app'), W / 2, y + 10, 'center', T.acc); y += 40;
-  } else { font(ctx, 600, 30); text(ctx, L('भुगतान के लिए दुकान से संपर्क करें', 'Please contact the shop to pay'), W / 2, y + 40, 'center', T.muted); y += 90; }
+  } else { font(ctx, 600, 30); text(ctx, fit(ctx, o.noQr || L('भुगतान के लिए दुकान से संपर्क करें', 'Please contact the shop to pay'), W - 2 * P), W / 2, y + 40, 'center', T.muted); y += 90; }
   // दुकान
   ctx.fillStyle = T.line; ctx.fillRect(P, y, W - 2 * P, 2); y += 30;
   if (logo) { const s = 120, k = Math.min(s / logo.width, s / logo.height); ctx.drawImage(logo, (W - logo.width * k) / 2, y, logo.width * k, logo.height * k); y += 140; }
   font(ctx, 700, 44, true); text(ctx, fit(ctx, o.shop.name, W - 2 * P), W / 2, y + 40, 'center', T.ink); y += 64;
   if (o.shop.phone) { font(ctx, 600, 30); text(ctx, '📞 ' + o.shop.phone, W / 2, y + 30, 'center', T.ink); y += 50; }
   y += 20; round(ctx, P, y, W - 2 * P, 100, 22, T.soft, T.line);
-  font(ctx, 700, 36, true); text(ctx, L('कृपया जल्द भुगतान करें 🙏', 'Kindly pay soon 🙏'), W / 2, y + 64, 'center', T.acc); y += 140;
+  font(ctx, 700, 36, true); text(ctx, o.foot || L('कृपया जल्द भुगतान करें 🙏', 'Kindly pay soon 🙏'), W / 2, y + 64, 'center', T.acc); y += 140;
   font(ctx, 400, 22); text(ctx, L('दुकानदार डायरी ऐप से भेजा गया', 'Sent with Dukandar Diary app'), W / 2, y, 'center', '#9A9AA2'); y += 30;
   ctx.fillStyle = T.head; ctx.fillRect(0, y, W, 16); y += 16;
   const out = document.createElement('canvas'); out.width = W; out.height = Math.min(Math.ceil(y), H); out.getContext('2d').drawImage(cv, 0, 0);

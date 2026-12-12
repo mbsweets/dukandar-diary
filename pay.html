@@ -21,6 +21,7 @@ main{max-width:26rem;margin:-1rem auto 2rem;padding:0 1rem}
 .go{background:#14633A;color:#fff}.copy{background:#F1EBDF;color:#1E2230}
 .sub{font-size:.9rem;color:#6B7080;margin-top:.6rem}.foot{text-align:center;color:#9A9AA2;font-size:.85rem;margin-top:1rem}
 .bad{color:#9B2C2C;font-weight:700}
+.tsub{margin-top:.4rem;font-size:.95rem;opacity:.9}.hs{text-align:left;margin-top:.8rem}.hh{font-weight:700;margin-bottom:.4rem}.hr{display:flex;gap:.6rem;align-items:center;padding:.5rem 0;border-top:1px solid #EFE8DB}.hl{flex:1;min-width:0}.hd{font-size:.82rem;color:#6B7080}.ha{font-weight:700;white-space:nowrap}.due{color:#9B2C2C}.got{color:#14633A}
 </style>
 </head>
 <body>
@@ -28,14 +29,21 @@ main{max-width:26rem;margin:-1rem auto 2rem;padding:0 1rem}
 <main><div class="card" id="card"></div><div class="foot">दुकानदार डायरी ऐप</div></main>
 <script type="module">
 import { qrSvg } from './js/qr.js';
-import { payParams } from './js/ledger.js';
-const P = payParams(location.search), card = document.getElementById('card');
+import { payParams, khataUnpack } from './js/ledger.js';
+import { fmt } from './js/money.js';
+const P = payParams(location.search), K = khataUnpack(location.hash), card = document.getElementById('card');
+const sn = (new URLSearchParams(location.search).get('sn') || '').slice(0, 60);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
-if (!P) {
-  card.append(el('p', 'bad', 'यह भुगतान लिंक अधूरा या ग़लत है। दुकान से नया लिंक माँगें।'));
-} else {
-  document.getElementById('who').textContent = P.sn || P.pn || P.pa;
-  document.getElementById('amt').textContent = P.am ? '₹' + P.am : '';
+const dt = (d) => { if (!d) return ''; const [y, m, x] = d.split('-').map(Number); return new Date(y, m - 1, x).toLocaleDateString('hi-IN', { day: 'numeric', month: 'short' }); };
+if (K) {
+  document.title = 'खाता · दुकानदार डायरी';
+  document.getElementById('who').textContent = (P && (P.sn || P.pn)) || sn || 'दुकान';
+  const t = document.getElementById('amt'); t.textContent = K.b > 0 ? fmt(K.b) : K.b < 0 ? fmt(-K.b) : '✓';
+  const s1 = el('div', 'tsub', `${K.n} जी · ${K.b > 0 ? 'आपका बाकी' : K.b < 0 ? 'आपका एडवांस जमा' : 'हिसाब साफ़'}${K.t ? ' · ' + dt(K.t) + ' तक' : ''}`);
+  document.querySelector('.top').append(s1);
+}
+if (P && (!K || K.b > 0)) {
+  if (!K) { document.getElementById('who').textContent = P.sn || P.pn || P.pa; document.getElementById('amt').textContent = P.am ? '₹' + P.am : ''; }
   const q = el('div', 'qr'); q.innerHTML = qrSvg(P.upi); card.append(q);
   card.append(el('div', 'vpa', 'UPI ID: ' + P.pa));
   const go = el('a', 'btn go', 'UPI ऐप से पैसे भेजें'); go.href = P.upi; card.append(go);
@@ -43,6 +51,22 @@ if (!P) {
   cp.onclick = async () => { try { await navigator.clipboard.writeText(P.pa); cp.textContent = 'कॉपी हो गया ✓'; } catch (e) { cp.textContent = P.pa; } };
   card.append(cp);
   card.append(el('div', 'sub', 'BHIM · PhonePe · Paytm · Google Pay — कोई भी UPI ऐप। दूसरे फ़ोन से QR स्कैन भी कर सकते हैं।'));
+  if (K) card.append(el('div', 'sub', 'भुगतान के बाद दुकानदार जाँचकर जमा लिखेंगे।'));
+} else if (!K) {
+  card.append(el('p', 'bad', 'यह भुगतान लिंक अधूरा या ग़लत है। दुकान से नया लिंक माँगें।'));
+} else card.remove();
+if (K) {
+  const h = el('div', 'card hs'); h.append(el('div', 'hh', 'हिसाब'));
+  for (const r of K.r) {
+    const row = el('div', 'hr'), l = el('div', 'hl');
+    l.append(el('div', '', r.l), el('div', 'hd', dt(r.d) + ' · बाकी ' + fmt(r.af)));
+    row.append(l, el('div', r.a > 0 ? 'ha due' : 'ha got', (r.a > 0 ? '+' : '−') + fmt(Math.abs(r.a))));
+    h.append(row);
+  }
+  if (!K.r.length) h.append(el('div', 'hd', 'अभी कोई लेन-देन नहीं'));
+  if (K.more) h.append(el('div', 'hd', 'पुराने लेन-देन दुकान से पूछें।'));
+  document.querySelector('main').insertBefore(h, document.querySelector('.foot'));
+  document.querySelector('.foot').textContent = 'दुकानदार डायरी से बना · यह पेज सिर्फ़ देखने के लिए';
 }
 </script>
 </body>

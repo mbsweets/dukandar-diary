@@ -118,6 +118,24 @@ export function payParams(search) {
   return { pa, pn, am, tn, sn, upi: 'upi://pay?' + u.toString() };
 }
 
+/** ग्राहक का खाता लिंक: उसी ग्राहक का हिसाब URL के # हिस्से में (सर्वर तक नहीं जाता)। rows = timeline (नया पहले)। */
+const b64e = (str) => { const by = new TextEncoder().encode(str); let s = ''; for (const x of by) s += String.fromCharCode(x); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
+const b64d = (t) => { const s = atob(t.replace(/-/g, '+').replace(/_/g, '/')); return new TextDecoder().decode(Uint8Array.from(s, (c) => c.charCodeAt(0))); };
+export function khataPack({ name, bal, rows, at = new Date().toISOString(), max = 30 }) {
+  const r = rows.slice(0, max).map((e) => [String(e.at).slice(0, 10), (e.kind === 'udhar' ? 'उधार' : 'जमा') + (e.note ? ' — ' + String(e.note).slice(0, 40) : ''), e.kind === 'udhar' ? e.amt : -e.amt, e.after]);
+  return b64e(JSON.stringify({ v: 1, n: String(name || '').slice(0, 60), b: bal, t: String(at).slice(0, 10), m: rows.length > max ? 1 : 0, r }));
+}
+export function khataUnpack(hash) {
+  const m = /^#?k=([A-Za-z0-9_-]{4,20000})$/.exec(hash || '');
+  if (!m) return null;
+  try {
+    const o = JSON.parse(b64d(m[1])), int = (x) => (Number.isInteger(x) && Math.abs(x) < 1e12 ? x : 0);
+    if (!o || o.v !== 1 || !Array.isArray(o.r)) return null;
+    const day = (d) => (/^\d{4}-\d\d-\d\d$/.test(d) ? d : '');
+    return { n: String(o.n || '').slice(0, 60), b: int(o.b), t: day(o.t), more: !!o.m, r: o.r.slice(0, 60).filter(Array.isArray).map((x) => ({ d: day(x[0]), l: String(x[1] || '').slice(0, 60), a: int(x[2]), af: int(x[3]) })) };
+  } catch (e) { return null; }
+}
+
 /** विनम्र रिमाइंडर संदेश। */
 export function reminderText({ shop, name, bal, lang = 'hi', link = '' }) {
   const amt = fmt(bal);
