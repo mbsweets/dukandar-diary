@@ -18,7 +18,7 @@ import { parseCSV, parseXLSXBook, readBackup, checkOk, decodeText, parsePDF } fr
 import { demoData } from './demo.js';
 import { nameMatches } from './names.js';
 import { billTotal, lineAmt, dayKey, addDays, dayCash, topItems, billText, parseBillSpeech, dayIndex, UNIT_LIST, perOf, stepOf, startQty, rateTxt, upperBal, stockOf, isLow, profitOf } from './shop.js';
-import { oTotal, oPaid, oDue, oState, itemDay, nextDay, buckets, orderText, timeTxt, supBal, CATS, catOf, unitsFor, buyLines, buyNote } from './orders.js';
+import { oTotal, oPaid, oDue, oState, itemDay, dueOrders, splitPay, nextDay, buckets, orderText, timeTxt, supBal, CATS, catOf, unitsFor, buyLines, buyNote } from './orders.js';
 import { remindersFor, dueNow, remCfg } from './remind.js';
 import { drawLogo2, drawIcon, variants, ICON_FOR } from './logogen.js';
 import { BILL_THEMES, LOGO_COLORS, LOGO_DESIGNS, defaultLetters, drawLogo, fontsReady, logoFromFile, signFromFile, trimCanvas, billImage, remindImage, statementImage, posterImage, statusImage, shareFile, photoPoster, photoFromFile } from './brand.js';
@@ -396,7 +396,7 @@ function vCustomer(id) {
   <div class="card sand"><div class="sub" style="font-weight:700">${L('रिमाइंडर ऐसा जाएगा', 'Reminder preview')}</div><div style="font-size:.92rem;white-space:pre-line">${esc(reminder(c, a.bal))}</div></div>` : ''}
   ${promiseBox(c, a.bal)}
   <div class="sub" style="font-weight:700">${L('लेन-देन', 'Transactions')} (${tl.length})</div>
-  ${S.set.mode === 'full' ? (() => { const os = liveOrders().filter((o) => o.cid === id && !o.cancel && oState(o) !== 'done'); return `<div class="row between"><b>${L('ऑर्डर', 'Orders')}${os.length ? ' · ' + os.length : ''}</b><a class="btn small" href="#/onew?c=${esc(id)}">+ ${L('नया ऑर्डर', 'New order')}</a></div>${os.length ? `<div class="list">${os.map(orderRow).join('')}</div>` : ''}`; })() : ''}
+  ${S.set.mode === 'full' ? (() => { const os = liveOrders().filter((o) => o.cid === id && !o.cancel && oState(o) !== 'done'); return `<div class="row between"><b>${L('ऑर्डर', 'Orders')}${os.length ? ' · ' + os.length : ''}</b><a class="btn small" href="#/onew?c=${esc(id)}">+ ${L('नया ऑर्डर', 'New order')}</a></div>${os.length ? `<div class="list">${os.map(orderRow).join('')}</div>` : ''}${lumpBtn(id)}`; })() : ''}
   <div class="list">${rows || `<div class="empty">${L('अभी कोई लेन-देन नहीं', 'No transactions yet')}</div>`}</div></main>
   <div style="position:fixed;left:0;right:0;bottom:0;z-index:20;background:var(--paper);border-top:1px solid var(--line);padding:.7rem 1.15rem calc(1rem + env(safe-area-inset-bottom))"><div class="grid2" style="max-width:490px;margin:0 auto">
   <a class="btn due" href="#/entry?c=${esc(id)}&k=udhar">${L('उधार दिया', 'Gave credit')}</a><a class="btn got" href="#/entry?c=${esc(id)}&k=jama">${L('पैसा मिला', 'Got payment')}</a></div></div>`;
@@ -2095,6 +2095,16 @@ function renderSheet() {
     <div><span class="lbl">${L('पैसा कहाँ से दिया?', 'Paid from?')}</span><div class="seg units">${[['galla', L('गल्ले से', 'Drawer')], ['upper', L('🔝 ऊपर से', 'Kept-aside')], ['upi', L('ऑनलाइन', 'Online')]].map(([k, t]) => `<label><input type="radio" name="from" value="${k}" ${k === (x.from || (xs() ? 'upper' : 'galla')) ? 'checked' : ''}><span>${t}</span></label>`).join('')}</div></div>` : ''}
     <p class="due" data-err style="margin:0;font-weight:600"></p>
     ${sh.id ? `<div class="grid2"><button class="btn" type="button" data-act="exp-del" style="color:var(--due)">${L('मिटाएँ', 'Delete')}</button><button class="btn primary" type="submit">${L('सेव करें', 'Save')}</button></div>` : `<button class="btn primary block" type="submit">${L('सेव करें', 'Save')}</button>`}</form>`;
+  } else if (sh.type === 'olump') {
+    const c = cust(sh.id), os = dueOrders(S.orders, sh.id), tot = os.reduce((t, o) => t + oDue(o), 0);
+    body = `<h2 class="h2">💰 ${L('एक साथ जमा', 'Pay together')}${c ? ' · ' + esc(c.name) : ''}</h2><p class="sub" style="margin:0">${L(`${os.length} ऑर्डर पर कुल ${fmt(tot)} बाकी है। जितना पैसा मिला, वो सबसे पुराने ऑर्डर से शुरू करके अपने-आप बँट जाएगा।`, `${fmt(tot)} due on ${os.length} orders. The money is split starting from the oldest order.`)}</p>
+    <div class="list">${os.map((o) => `<div class="line" style="padding:.4rem .8rem"><span class="grow">#${o.no} · ${esc(dayAbs(o.day))}</span><b class="due">${fmt(oDue(o))}</b></div>`).join('')}</div>
+    <form data-form="olump" style="display:flex;flex-direction:column;gap:.8rem">
+    <div><label class="lbl" for="lpa">${L('कितना पैसा मिला', 'Amount received')} *</label><div class="field"><span class="muted">₹</span><input id="lpa" name="amt" inputmode="decimal" maxlength="40" value="${esc(amtStr(tot))}" data-autofocus>${calcBtn('lpa')}</div><span class="sub">${L('कम मिला हो तो रकम बदल दें', 'Change it if you got less')}</span></div>
+    <div class="seg units">${PM3.map(([k, t]) => `<label><input type="radio" name="mode" value="${k}" ${k === ordMode0() ? 'checked' : ''}><span>${t()}</span></label>`).join('')}</div>
+    <div class="grid2"><div><label class="lbl" for="lpd">${L('तारीख़', 'Date')}</label><div class="field"><input id="lpd" type="date" name="date" value="${todayStr()}" max="${todayStr()}"></div></div>
+    <div><label class="lbl" for="lpn">${L('नोट', 'Note')}</label><div class="field"><input id="lpn" name="note" maxlength="60" placeholder="${L('ज़रूरी नहीं', 'Optional')}"></div></div></div>
+    <p class="due" data-err style="margin:0;font-weight:600"></p><button class="btn primary block" type="submit">${L('सेव करें', 'Save')}</button></form>`;
   } else if (sh.type === 'ecalc') {
     body = `<h2 class="h2">🧮 ${L('कैलकुलेटर', 'Calculator')}</h2><form data-form="ecalc" style="display:flex;flex-direction:column;gap:.7rem">
     <div><div class="field"><span class="muted">₹</span><input id="ecx" name="amt" inputmode="decimal" maxlength="40" value="${esc(sh.v || '')}" placeholder="${L('जैसे 120+80+45', 'e.g. 120+80+45')}" data-autofocus>${calcBtn('ecx')}</div></div>
@@ -2187,7 +2197,7 @@ function renderSheet() {
   } else if (sh.type === 'opay') {
     const o = S.orders.find((x) => x.id === sh.id), due = oDue(o);
     body = `<h2 class="h2">${L('ऑर्डर', 'Order')} #${o.no} · ${L('पैसा लिया', 'Payment')}</h2><form data-form="opay" style="display:flex;flex-direction:column;gap:.8rem">
-    <div><label class="lbl" for="pa">${L('रकम', 'Amount')} *</label><div class="field"><span class="muted">₹</span><input id="pa" name="amt" inputmode="decimal" maxlength="40" value="${due > 0 ? esc(String(due / 100)) : ''}" data-autofocus>${calcBtn('pa')}</div>${fullChip('pa', due)}</div>
+    <div><label class="lbl" for="pa">${L('रकम', 'Amount')} *</label><div class="field"><span class="muted">₹</span><input id="pa" name="amt" inputmode="decimal" maxlength="40" value="${due > 0 ? esc(String(due / 100)) : ''}" data-autofocus>${calcBtn('pa')}</div>${fullChip('pa', due)}</div>${lumpBtn(o.cid)}
     <div class="seg units">${PM3.map(([k, t]) => `<label><input type="radio" name="mode" value="${k}" ${k === ordMode0() ? 'checked' : ''}><span>${t()}</span></label>`).join('')}</div>
     <p class="due" data-err style="margin:0;font-weight:600"></p><button class="btn primary block" type="submit">${L('सेव करें', 'Save')}</button></form>`;
   } else if (sh.type === 'ocancel') {
@@ -2492,6 +2502,8 @@ function calcEval(str) {
 // 💯 पूरी रकम एक दबाव में (MB हिसाब डायरी जैसा): दबाने पर बाकी रकम भर जाती है, नहीं तो अपने मन से लिखें
 const amtStr = (p) => (p % 100 ? (p / 100).toFixed(2) : String(p / 100));
 const fullChip = (id, paise, label) => paise > 0 ? `<div class="row" style="gap:.5rem;flex-wrap:wrap;margin-top:.35rem"><button type="button" class="chip" data-act="amt-full" data-for="${id}" data-v="${amtStr(paise)}" style="font-weight:700">💯 ${label || L('पूरा बाकी', 'Full due')} ${fmt(paise)}</button><span class="sub">${L('या अपने मन से रकम लिखें', 'or type any amount')}</span></div>` : '';
+// कई ऑर्डर का पैसा एक साथ: एक ग्राहक के 2+ बाकी वाले ऑर्डर हों तभी
+const lumpBtn = (cid) => { const os = cid ? dueOrders(S.orders, cid) : []; return os.length > 1 ? `<button type="button" class="btn block" data-act="olump" data-id="${esc(cid)}" style="margin-top:.5rem">💰 ${L(`${os.length} ऑर्डर का पैसा एक साथ जमा`, `Take payment for ${os.length} orders together`)} · ${fmt(os.reduce((t, o) => t + oDue(o), 0))}</button>` : ''; };
 const calcBtn = (id) => `<button type="button" class="chip" data-act="calc" data-for="${id}" aria-label="${L('कैलकुलेटर', 'Calculator')}" style="height:1.9rem;padding:0 .55rem;flex:none">🧮</button>`;
 function readForm(f) { return Object.fromEntries(new FormData(f).entries()); }
 function formErr(f, msg) { const p = f.querySelector('[data-err]'); if (p) p.textContent = msg; }
@@ -2698,11 +2710,18 @@ async function onSubmit0(ev) {
     if (!(amt > 0)) return formErr(f, L('कैरेट/मात्रा भरें या रकम लिखें', 'Enter crates/quantity or the amount'));
     if (bl.lines.length) d.lines = bl.lines;
     const at = !d.date || d.date === todayStr() ? new Date().toISOString() : new Date(d.date + 'T12:00:00').toISOString();
-    if (S.sheet.k === 'buy' && d.from && d.from !== 'later') await putRec('stx', { id: db.newId(), sid: sup.id, kind: 'pay', amt, note: L('माल के साथ दिया', 'Paid with goods'), at, from: d.from });
-    const rec = { id: db.newId(), sid: sup.id, kind: S.sheet.k, amt, note: (d.note || '').trim(), at, ...(d.lines ? { lines: d.lines } : {}), ...(S.sheet.k === 'pay' ? { from: d.from || 'galla' } : d.due ? { dueDay: d.due } : {}) };
-    const save = async () => { await putRec('stx', rec); S.galla = {}; closeSheet(); render(); toast(L('सेव हो गया', 'Saved') + ' · ' + fmt(amt)); };
-    if (S.sheet.k === 'pay') { const due = Math.max(0, stxOf(sup.id).filter((t) => !t.del).reduce((a, t) => a + (t.kind === 'buy' ? t.amt : -t.amt), 0)); if (amt > due) return advAsk(sup.name, due, amt - due, save); }
-    await save();
+    const sk = S.sheet.k;
+    const run = async () => {
+      if (sk === 'buy' && d.from && d.from !== 'later') await putRec('stx', { id: db.newId(), sid: sup.id, kind: 'pay', amt, note: L('माल के साथ दिया', 'Paid with goods'), at, from: d.from });
+      const rec = { id: db.newId(), sid: sup.id, kind: sk, amt, note: (d.note || '').trim(), at, ...(d.lines ? { lines: d.lines } : {}), ...(sk === 'pay' ? { from: d.from || 'galla' } : d.due ? { dueDay: d.due } : {}) };
+      const save = async () => { await putRec('stx', rec); S.galla = {}; closeSheet(); render(); toast(L('सेव हो गया', 'Saved') + ' · ' + fmt(amt)); };
+      if (sk === 'pay') { const due = Math.max(0, stxOf(sup.id).filter((t) => !t.del).reduce((a, t) => a + (t.kind === 'buy' ? t.amt : -t.amt), 0)); if (amt > due) return advAsk(sup.name, due, amt - due, save); }
+      await save();
+    };
+    // गल्ले में जितना है उससे ज़्यादा "गल्ले से" दिया? चेतावनी दें, पर सेव फिर भी होने दें
+    const g = d.from === 'galla' ? dayCash(dayKey(at), S) : null;
+    if (g && !g.noBase && amt > Math.max(0, g.expected)) return openSheet({ type: 'confirm', title: L('गल्ले में इतना पैसा नहीं है', 'Not enough cash in the drawer'), text: L(`हिसाब से गल्ले में अभी ${fmt(Math.max(0, g.expected))} है और आप ${fmt(amt)} गल्ले से दे रहे हैं। पैसा कहीं और से (ऊपर / घर / ऑनलाइन) दिया हो तो "रहने दें" दबाकर बदल दें। फिर भी सेव करें?`, `By the books the drawer has ${fmt(Math.max(0, g.expected))} and you are paying ${fmt(amt)} from it. If it came from elsewhere, cancel and change it. Save anyway?`), yes: L('फिर भी सेव करें', 'Save anyway'), run });
+    await run();
   }
   if (kind === 'sitem') {
     const name = (d.name || '').trim(), rate = toPaise(d.rate), cr = Number(d.cr) > 0 ? Math.round(Number(d.cr)) : 0;
@@ -2815,6 +2834,15 @@ async function onSubmit0(ev) {
     const x = sh.id ? { ...S.expenses.find((e) => e.id === sh.id), amt, note: (d.note || '').trim(), ...(d.from ? { from: d.from } : {}) } : { id: db.newId(), at, amt, note: (d.note || '').trim(), kind: sh.k, ...(d.from ? { from: d.from } : {}) };
     await putRec('expenses', x); S.galla = {};
     closeSheet(); render(); toast(L('सेव हो गया', 'Saved'));
+  }
+  if (kind === 'olump') {
+    const os = dueOrders(S.orders, S.sheet.id), tot = os.reduce((t, o) => t + oDue(o), 0), amt = toPaise(d.amt);
+    if (!(amt > 0)) return formErr(f, L('रकम सही लिखें', 'Enter a valid amount'));
+    if (amt > tot) return formErr(f, L(`कुल बाकी सिर्फ़ ${fmt(tot)} है, इससे ज़्यादा नहीं ले सकते`, `Total due is only ${fmt(tot)}`));
+    const at = !d.date || d.date === todayStr() ? new Date().toISOString() : new Date(d.date + 'T12:00:00').toISOString(), note = (d.note || '').trim() || L('एक साथ जमा', 'Paid together');
+    const { parts } = splitPay(os, amt);
+    for (const p of parts) { const o = S.orders.find((x) => x.id === p.id); await putRec('orders', { ...o, pays: [...(o.pays || []), { id: db.newId(), at, amt: p.amt, note, lump: 1, ...pm3(d.mode) }] }); }
+    closeSheet(); render(); toast(L(`${fmt(amt)} जमा हो गया (${parts.length} ऑर्डर में बँटा)`, `${fmt(amt)} saved (split over ${parts.length} orders)`)); return;
   }
   if (kind === 'ecalc') {
     const amt = toPaise(d.amt || '0');
@@ -3059,6 +3087,7 @@ const ACT = {
   },
   'amt-full': (t) => { const i = document.getElementById(t.dataset.for); if (!i) return; i.value = t.dataset.v; i.dispatchEvent(new Event('input', { bubbles: true })); i.focus(); },
   'ent-full': () => { const E = S.entry, c = E && E.cid ? cust(E.cid) : null; if (!c) return; const b = account(entriesOf(c.id)).bal; if (b > 0) { E.digits = amtStr(b); render(); } },
+  olump: (t) => { const sh = { type: 'olump', id: t.dataset.id }; if (S.sheet) { S.sheet = sh; renderSheet(); } else openSheet(sh); },
   ecalc: () => openSheet({ type: 'ecalc', v: S.entry && S.entry.digits ? S.entry.digits : '' }),
   'dlv-full': (t) => { // नकद में इतना भरें कि इसके बाद बाकी 0 हो (UPI जो देखा जा चुका, वो घटाकर)
     const f = t.closest('form'), row = S.drows.find((x) => x.id === S.sheet.id); if (!f || !row) return;

@@ -11,6 +11,14 @@ export const oTotal = (o) => o.items.reduce((s, l) => s + lineAmt(l), 0);
 export const oPaid = (o) => (o.pays || []).reduce((s, p) => s + p.amt, 0);
 export const oDue = (o) => oTotal(o) - oPaid(o);
 export const itemDay = (o, it) => it.date || o.day;
+/** एक ग्राहक के बाकी वाले ऑर्डर (रद्द नहीं), सबसे पुराना पहले */
+export const dueOrders = (orders, cid) => orders.filter((o) => !o.del && !o.cancel && o.cid === cid && oDue(o) > 0).sort((a, b) => (a.day === b.day ? (a.at < b.at ? -1 : 1) : a.day < b.day ? -1 : 1));
+/** कई ऑर्डर का पैसा एक साथ (MB जैसा): सबसे पुराने ऑर्डर से शुरू करके बाँटो। लौटाता है [{ id, amt }] और बचा पैसा */
+export function splitPay(orders, amt) {
+  let left = amt; const parts = [];
+  for (const o of orders) { if (left <= 0) break; const take = Math.min(left, oDue(o)); if (take > 0) { parts.push({ id: o.id, amt: take }); left -= take; } }
+  return { parts, left };
+}
 /** 'cancel' रद्द | 'done' पूरा | 'unpaid' सब दिया, पैसा बाकी | 'open' देना बाकी */
 export const oState = (o) => (o.cancel ? 'cancel' : o.items.length && o.items.every((i) => i.done) ? (oDue(o) > 0 ? 'unpaid' : 'done') : 'open');
 /** अगली बिना-दी डिलीवरी की तारीख़ */
