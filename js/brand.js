@@ -480,6 +480,60 @@ export async function posterImage(o) {
   return new Promise((res, rej) => cv.toBlob((bl) => (bl ? res(bl) : rej(new Error('blob'))), 'image/png'));
 }
 
+/** रोज़ का पोस्टर, पूरी असली फ़ोटो के साथ (1080×1920)।
+ * o = { photo: url|dataURL|null, kind, tag, title, sub, by, price, fk, shop: { name, phone, vpa, addr }, logo, qr: upi link|'', en } */
+export async function photoPoster(o) {
+  const H = 1920, L = (h, e) => (o.en ? e : h);
+  const [, logo, ph] = await Promise.all([fontsReady(), loadImg(o.logo), loadImg(o.photo)]);
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const ctx = cv.getContext('2d'); ctx.textBaseline = 'alphabetic';
+  if (ph) { // फ़ोटो को पूरा भरो (cover), बीच से काटो
+    const k = Math.max(W / ph.width, H / ph.height), w = ph.width * k, h = ph.height * k;
+    ctx.drawImage(ph, (W - w) / 2, (H - h) / 2, w, h);
+  } else { // फ़ोटो न हो तो रंगीन पृष्ठभूमि
+    const [c1, c2] = FEST_BG[o.fk] || (o.kind === 'quote' ? ['#F59E0B', '#B4410E'] : o.kind === 'item' ? ['#7A1F1F', '#3B0D0D'] : FEST_BG.fest);
+    ctx.fillStyle = grd(ctx, 0, 0, W, H, c1, c2); ctx.fillRect(0, 0, W, H);
+    ctx.globalAlpha = 0.1; ctx.strokeStyle = '#FFFFFF'; for (let r = 80; r < 760; r += 64) { ctx.lineWidth = 10; ctx.beginPath(); ctx.arc(W / 2, 700, r, 0, Math.PI * 2); ctx.stroke(); } ctx.globalAlpha = 1;
+  }
+  // ऊपर और नीचे हल्का अँधेरा, ताकि लिखा साफ़ पढ़ा जाए
+  let g = ctx.createLinearGradient(0, 0, 0, 380); g.addColorStop(0, 'rgba(0,0,0,.55)'); g.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, 380);
+  g = ctx.createLinearGradient(0, 820, 0, H); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(0.35, 'rgba(0,0,0,.55)'); g.addColorStop(1, 'rgba(0,0,0,.88)'); ctx.fillStyle = g; ctx.fillRect(0, 820, W, H - 820);
+  // ऊपर तारीख़ वाली पट्टी
+  font(ctx, 700, 38); const tw = Math.min(W - 2 * P, ctx.measureText(o.tag || '').width + 64);
+  round(ctx, P, 70, tw, 76, 38, 'rgba(255,255,255,.2)', 'rgba(255,255,255,.45)', 2); text(ctx, fit(ctx, o.tag || '', tw - 50), P + 32, 121, 'left', '#FFFFFF');
+  // बड़ी लाइन और संदेश
+  const gold = '#FFD27A', fy = H - 330;
+  font(ctx, 600, 50); const sl = o.sub ? wrap(ctx, o.sub, W - 2 * P - 20).slice(0, o.kind === 'quote' ? 5 : 3) : [];
+  let hs = 128; font(ctx, 800, hs, true); let hl = wrap(ctx, o.title || '', W - 2 * P);
+  if (hl.length > 1) { hs = 104; font(ctx, 800, hs, true); hl = wrap(ctx, o.title || '', W - 2 * P).slice(0, 2); }
+  const priceH = o.price ? 130 : 0, byH = o.by ? 64 : 0;
+  let y = fy - 70 - priceH - byH - sl.length * 70 - (hl.length - 1) * (hs + 6);
+  ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.55)'; ctx.shadowBlur = 22; ctx.shadowOffsetY = 4;
+  font(ctx, 800, hs, true); hl.forEach((l) => { text(ctx, l, P, y, 'left', gold); y += hs + 6; });
+  y += 4; font(ctx, 600, 50); sl.forEach((l) => { text(ctx, l, P, y, 'left', '#FFFFFF'); y += 70; });
+  if (o.by) { font(ctx, 600, 40); text(ctx, '— ' + o.by, P, y + 4, 'left', 'rgba(255,255,255,.85)'); y += byH; }
+  ctx.restore();
+  if (o.price) { font(ctx, 800, 64, true); const pw = ctx.measureText(o.price).width + 80; round(ctx, P, y + 4, pw, 100, 26, gold); text(ctx, o.price, P + 40, y + 78, 'left', '#3A2600'); }
+  // नीचे दुकान की पहचान: लोगो, नाम, नंबर, UPI QR
+  round(ctx, P - 16, fy, W - 2 * P + 32, 240, 34, 'rgba(255,255,255,.96)');
+  const qs = o.qr ? 196 : 0; let tx = P + 16;
+  if (logo) { const s = 150, k = Math.min(s / logo.width, s / logo.height); ctx.drawImage(logo, tx + (s - logo.width * k) / 2, fy + 45 + (s - logo.height * k) / 2, logo.width * k, logo.height * k); tx += s + 28; }
+  const rw = W - P + 16 - 22 - (qs ? qs + 22 : 0) - tx;
+  font(ctx, 800, 54, true); text(ctx, fit(ctx, o.shop.name, rw), tx, fy + 92, 'left', '#2A0F0F');
+  font(ctx, 600, 36); text(ctx, fit(ctx, o.shop.phone ? '📞 ' + o.shop.phone : (o.shop.addr || L('आपकी अपनी दुकान', 'Your neighbourhood shop')), rw), tx, fy + 148, 'left', '#3F3F46');
+  font(ctx, 400, 30); text(ctx, fit(ctx, o.qr ? L('QR से UPI पेमेंट करें', 'Pay by UPI: scan the QR') : (o.shop.addr && o.shop.phone ? o.shop.addr : ''), rw), tx, fy + 198, 'left', '#6B7280');
+  if (qs) drawQR(ctx, o.qr, W - P + 16 - 22 - qs, fy + 22, qs);
+  font(ctx, 400, 26); text(ctx, L('दुकानदार डायरी ऐप से बना', 'Made with Dukandar Diary'), W / 2, H - 34, 'center', 'rgba(255,255,255,.75)');
+  return new Promise((res, rej) => cv.toBlob((bl) => (bl ? res(bl) : rej(new Error('blob'))), 'image/jpeg', 0.9));
+}
+/** अपनी फ़ोटो → 1080 चौड़ी JPEG (data URL), पोस्टर के लिए। */
+export async function photoFromFile(file) {
+  const im = await fileImg(file), k = Math.min(1, 1080 / im.width, 1920 / im.height), cv = document.createElement('canvas');
+  cv.width = Math.round(im.width * k); cv.height = Math.round(im.height * k);
+  cv.getContext('2d').drawImage(im, 0, 0, cv.width, cv.height);
+  return cv.toDataURL('image/jpeg', 0.82);
+}
+
 /** फ़ाइल शेयर (WhatsApp वगैरह); न हो सके तो डाउनलोड। */
 export async function shareFile(blob, name, title, text) {
   const file = new File([blob], name, { type: blob.type });

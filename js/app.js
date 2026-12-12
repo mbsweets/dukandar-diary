@@ -21,10 +21,11 @@ import { billTotal, lineAmt, dayKey, addDays, dayCash, topItems, billText, parse
 import { oTotal, oPaid, oDue, oState, itemDay, nextDay, buckets, orderText, timeTxt, supBal, CATS, catOf, unitsFor, buyLines, buyNote } from './orders.js';
 import { remindersFor, dueNow, remCfg } from './remind.js';
 import { drawLogo2, drawIcon, variants, ICON_FOR } from './logogen.js';
-import { BILL_THEMES, LOGO_COLORS, LOGO_DESIGNS, defaultLetters, drawLogo, fontsReady, logoFromFile, signFromFile, trimCanvas, billImage, remindImage, statementImage, posterImage, statusImage, shareFile } from './brand.js';
+import { BILL_THEMES, LOGO_COLORS, LOGO_DESIGNS, defaultLetters, drawLogo, fontsReady, logoFromFile, signFromFile, trimCanvas, billImage, remindImage, statementImage, posterImage, statusImage, shareFile, photoPoster, photoFromFile } from './brand.js';
 import { festOn, upcoming, greetFor, QUOTES, quoteIndex } from './days.js';
+import { dailyPlan, PHOTO_BASE } from './dposter.js';
 
-const VERSION = '1.8.1';
+const VERSION = '1.8.2';
 const DEF = { lang: 'hi', mode: 'full', shop: { name: '', owner: '', phone: '', vpa: '', addr: '', fssai: '' }, large: false, demo: false, onboarded: false, wa: true, billTheme: 'maroon', welcome: 0, cash: null, cat: '' };
 const S = { brand: { logo: '', sign: '', logoCfg: null }, set: structuredClone(DEF), customers: [], entries: [], items: [], bills: [], expenses: [], days: [], orders: [], suppliers: [], stx: [], drows: [], ui: { q: '', tab: 'all' }, entry: null, bill: null, galla: {}, sheet: null, pickMode: 'full' };
 const $app = document.getElementById('app');
@@ -320,7 +321,7 @@ function vHome() {
   <button class="hv-lang" data-act="lang" aria-label="${L('भाषा बदलें', 'Change language')}"><b class="${en ? '' : 'on'}">हिं</b>|<b class="${en ? 'on' : ''}">EN</b></button>
   <button class="icon-btn" data-act="ask" aria-label="${L('बोलकर पूछें', 'Ask by voice')}">${ic('mic', 22)}</button>
   <a class="icon-btn" href="#/notify" aria-label="${L('सूचनाएँ', 'Notifications')}" style="position:relative">${ic('bell', 22)}${nRem ? `<span class="dot-n">${nRem}</span>` : ''}</a></div>
-  ${remCard()}
+  ${remCard()}${dpCard()}
   <div class="card ink hv-hero"><div class="row between"><div><span style="color:#C9D6EA">${L('आज की बिक्री', 'Sales today')}</span><div style="color:#9FB2CF;font-size:.8rem">${en ? '' : "Today's sales · "}${g.billCount} ${L('बिल', 'bills')}</div></div><span class="hv-pill">${xs() && !g.closed ? L('रात को जुड़ेगी', 'Adds at night') : g.firstBillAt ? L('बोहनी ', 'First sale ') + timeOf(g.firstBillAt) : L('अभी बोहनी नहीं', 'No sale yet')}</span></div>
   <div class="big" style="font-size:2.3rem;margin:.2rem 0 .5rem">${fmt(g.sales)}</div>
   <div class="hv-3"><div><div class="hv-l">${L('खर्च', 'Expenses')}</div><b class="num">${fmt(g.shopExp)}</b></div><div><div class="hv-l">${L('मुनाफ़ा (अनुमान)', 'Profit (est.)')}</div><b class="num" style="color:var(--gold)">${pr.covered ? fmt(Math.round(pr.profit / 100) * 100) : '—'}</b></div><div><div class="hv-l">${L('औसत बिल', 'Avg bill')}</div><b class="num">${fmt(avg)}</b></div></div>
@@ -987,7 +988,7 @@ function vDHome() {
   const tile = (href, icon, color, t) => `<a class="card" href="${href}" style="text-decoration:none;color:inherit;display:flex;flex-direction:column;gap:.5rem">${ic(icon, 26, color)}<span style="font-weight:700">${t}</span></a>`;
   return `<main class="screen"><div class="row between"><div><div class="sub">${esc(dayAbs(todayKey()))} · ${L('वितरक', 'Distributor')}</div><h1 class="h1">${esc(shopName())}</h1></div>
   <button class="icon-btn" data-act="ask" aria-label="${L('बोलकर पूछें', 'Ask by voice')}">${ic('mic', 22)}</button><a class="icon-btn" href="#/notify" aria-label="${L('सूचनाएँ', 'Notifications')}" style="position:relative">${ic('bell', 22)}${(() => { const n = dueNow(todayRems(), Date.now(), ackIds()).length; return n ? `<span class="dot-n">${n}</span>` : ''; })()}</a></div>
-  ${remCard()}
+  ${remCard()}${dpCard()}
   ${pend.length ? `<div class="card gold"><b>${L(`UPI की जाँच बाकी: ${pend.length} दुकान · ${fmt(pend.reduce((t, x) => t + payOf(x.dlv).upiPend, 0))}`, `UPI to check: ${pend.length} shops · ${fmt(pend.reduce((t, x) => t + payOf(x.dlv).upiPend, 0))}`)}</b><div class="sub">${L('UPI ऐप या बैंक में देखकर पक्का करें। तब तक इनका बाकी नहीं घटा है।', 'Check in your UPI app or bank. Until then their balance is not reduced.')}</div><div class="list" style="margin-top:.5rem">${pend.slice(0, 6).map((x) => `<button class="line" data-act="dlv-open" data-id="${esc(x.id)}" style="width:100%;text-align:left"><span class="grow">${esc((cust(x.cid) || {}).name || '')} <span class="sub">${esc(dayAbs(x.day))}</span></span><b class="num">${fmt(payOf(x.dlv).upiPend)}</b></button>`).join('')}</div></div>` : ''}
   ${expd.length ? `<div class="card gold"><b>${L('एक्सपायरी', 'Expiry')}</b>${expd.map((b) => `<div class="sumrow"><span>${esc(b.p.name)} · ${b.expired ? L('तारीख़ निकल गई', 'expired') : L('आज/कल तक', 'by tomorrow')} (${esc(b.exp)})</span><b>${gTxt(b.left, baseOf(b.p.unit))}</b></div>`).join('')}<div class="sub">${L('ख़राब हो तो स्टॉक में "बर्बादी" दर्ज करें। ऐप अपने-आप कुछ नहीं हटाता।', 'If spoiled, record "Wastage" in stock. The app never removes stock by itself.')}</div></div>` : ''}
   ${alerts.length ? `<div class="card"><div class="row between"><b>${L('उधार अलर्ट', 'Credit alerts')}</b><span class="sub">${alerts.length} ${L('दुकान', 'shops')}</span></div><div class="list" style="margin-top:.4rem">${alerts.slice(0, 6).map((x) => `<a class="line" href="#/c/${esc(x.shop.id)}" style="text-decoration:none;color:inherit"><span class="grow">${esc(x.shop.name)}<span class="sub" style="display:block">${x.over ? `<span class="tag due">${L('सीमा से ज़्यादा', 'Over limit')}</span> ` : ''}${x.level ? esc(ageTxt(x.days, S.set.lang === 'en')) : ''}</span></span><b class="num due">${fmt(x.bal)}</b></a>`).join('')}</div></div>` : ''}
@@ -1144,13 +1145,65 @@ const repText = (m) => { const R = monthReport(m, S); return [`*${shopName()} �
 
 // ---------- स्टेटस पोस्टर ----------
 let POSTER = null;
+// रोज़ का पोस्टर: असली फ़ोटो (photos/poster) या अपनी फ़ोटो, हर दिन अपने-आप नया
+const DP = { key: '', v: 0, url: '', blob: null, plan: null, busy: false, idx: null, own: null, title: null, sub: null, fail: '' };
+async function dpLoad() {
+  if (!DP.idx) { try { const r = await fetch(PHOTO_BASE + 'index.json', { cache: 'no-cache' }); DP.idx = r.ok ? await r.json() : { cats: {} }; } catch (e) { DP.idx = { cats: {} }; } }
+  if (!DP.own) DP.own = (await db.getKV('posterPhotos', [])) || [];
+}
+const dpTop = () => topItems(S.bills, S.items, 6).concat(liveItems()).filter((i, n, a) => a.findIndex((x) => x.id === i.id) === n).filter((i) => i.rate).slice(0, 8).map((i) => ({ id: i.id, name: i.name, priceTxt: rateTxt(i.rate, i.unit, i.per || 1) }));
+async function dpMake(force) {
+  const key = todayKey();
+  if (DP.busy || (!force && DP.key === key && DP.url)) return;
+  if (DP.key !== key) { DP.v = 0; DP.title = null; DP.sub = null; }
+  DP.busy = true;
+  try {
+    await dpLoad();
+    const plan = dailyPlan({ key, variant: DP.v, index: DP.idx, own: DP.own.map((x) => x.id), top: dpTop(), items: liveItems(), en: S.set.lang === 'en' });
+    const photo = !plan.photo ? null : plan.photo.src === 'own' ? (DP.own.find((x) => x.id === plan.photo.id) || {}).d : PHOTO_BASE + plan.photo.f;
+    const blob = await photoPoster({ ...plan, title: DP.title ?? plan.title, sub: DP.sub ?? plan.sub, by: DP.sub == null || DP.sub === plan.sub ? plan.by : '', photo, shop: { ...S.set.shop, name: shopName() }, logo: S.brand.logo, qr: upiFor(0, 'Dukan'), en: S.set.lang === 'en' });
+    if (DP.url) URL.revokeObjectURL(DP.url);
+    Object.assign(DP, { key, plan, blob, url: URL.createObjectURL(blob) });
+  } catch (e) { console.warn('poster', e); DP.fail = key; }
+  DP.busy = false;
+  if (['home', 'poster'].includes(route().name) && !S.sheet) render();
+}
+function dpCard() {
+  if (!S.set.onboarded) return '';
+  if ((!DP.url || DP.key !== todayKey()) && DP.fail !== todayKey()) setTimeout(() => dpMake(), 300);
+  return `<div class="card" style="display:flex;gap:.8rem;align-items:center;padding:.7rem">
+  <a href="#/poster?k=daily" style="flex:none;width:4.4rem;height:7.8rem;border-radius:10px;overflow:hidden;background:linear-gradient(160deg,#F59E0B,#7A1F1F)">${DP.url && DP.key === todayKey() ? `<img src="${DP.url}" alt="${L('आज का पोस्टर', "Today's poster")}" style="width:100%;height:100%;object-fit:cover">` : ''}</a>
+  <div class="grow" style="min-width:0"><b>✨ ${L('आज का पोस्टर तैयार', "Today's poster is ready")}</b>
+  <div class="sub" style="margin:.2rem 0 .55rem">${DP.plan ? esc(DP.plan.title) + ' · ' : ''}${L('आपकी दुकान का नाम, नंबर और QR के साथ', 'With your shop name, number and QR')}</div>
+  <button class="btn primary small block" data-act="dp-share">${ic('wa', 18)} ${L('WhatsApp स्टेटस पर लगाएँ', 'Post on WhatsApp status')}</button>
+  <a class="sub" href="#/poster?k=daily" style="display:block;margin-top:.4rem;text-align:center">${L('दूसरा डिज़ाइन · बदलें', 'Another design · edit')}</a></div></div>`;
+}
+function vDailyPoster(P) {
+  if ((!DP.url || DP.key !== todayKey()) && DP.fail !== todayKey()) setTimeout(() => dpMake(), 50);
+  const own = DP.own || [];
+  return `<main class="screen no-tabs" style="gap:.7rem"><div class="row"><a class="icon-btn plain" data-act="back" href="#/more" aria-label="${L('वापस', 'Back')}">${ic('back', 24)}</a><h1 class="h1">${L('WhatsApp स्टेटस पोस्टर', 'WhatsApp status poster')}</h1></div>
+  ${pkSeg(P)}
+  <div class="bill-prev" style="max-height:60vh;aspect-ratio:9/16;margin:0 auto;background:#222">${DP.url && DP.key === todayKey() ? `<img src="${DP.url}" alt="${L('आज का पोस्टर', "Today's poster")}" style="width:100%">` : `<div class="sub" style="color:#fff;padding:2rem;text-align:center">${L('पोस्टर बन रहा है…', 'Making the poster…')}</div>`}</div>
+  <button class="btn primary block" data-act="dp-share">${ic('wa', 20)} ${L('WhatsApp स्टेटस पर लगाएँ', 'Post on WhatsApp status')}</button>
+  <p class="sub" style="margin:-.3rem 0 0;text-align:center">${L('WhatsApp खुलने पर "My status" चुनें।', 'In WhatsApp, choose "My status".')}</p>
+  <button class="btn block" data-act="dp-next">🔄 ${L('दूसरा डिज़ाइन / फ़ोटो', 'Another design / photo')}</button>
+  <div class="card"><b>${L('लिखा हुआ बदलें', 'Change the text')}</b>
+  <label class="field" style="margin-top:.5rem"><span class="muted">${L('बड़ी लाइन', 'Headline')}</span><input data-in="dpt" maxlength="40" value="${esc(DP.title ?? (DP.plan ? DP.plan.title : ''))}"></label>
+  <label class="field" style="align-items:flex-start"><span class="muted" style="padding-top:.5rem">${L('संदेश', 'Message')}</span><textarea data-in="dps" rows="3" maxlength="160" style="flex:1;border:0;background:none;font:inherit;padding:.5rem 0">${esc(DP.sub ?? (DP.plan ? DP.plan.sub : ''))}</textarea></label>
+  <button class="btn small block" data-act="dp-apply">${L('बदलाव लगाएँ', 'Apply changes')}</button></div>
+  <div class="card"><div class="row between"><b>${L('अपनी फ़ोटो', 'Your own photos')}</b><span class="sub">${own.length}/8</span></div>
+  <p class="sub" style="margin:.3rem 0 .5rem">${L('दुकान या सामान की फ़ोटो डालें। "आज की ख़ास" वाले दिन पोस्टर में यही आएँगी।', 'Add photos of your shop or items. They are used on "today\'s special" days.')}</p>
+  <div class="chips" style="flex-wrap:wrap">${own.map((x) => `<span style="position:relative;display:inline-block"><img src="${x.d}" alt="" style="width:4rem;height:5.5rem;object-fit:cover;border-radius:8px"><button class="icon-btn plain" data-act="dp-own-del" data-id="${esc(x.id)}" aria-label="${L('हटाएँ', 'Remove')}" style="position:absolute;top:-.4rem;right:-.4rem;background:#fff;border-radius:50%;width:1.6rem;height:1.6rem;min-height:0">✕</button></span>`).join('')}
+  ${own.length < 8 ? `<button class="btn small" data-act="dp-own-add">＋ ${L('फ़ोटो जोड़ें', 'Add photo')}</button>` : ''}</div></div>
+  ${DP.idx && DP.idx.source ? `<p class="sub" style="margin:0;text-align:center">${L('फ़ोटो: Unsplash (मुफ़्त लाइसेंस)', 'Photos: Unsplash (free licence)')}</p>` : ''}</main>`;
+}
 const festList = () => upcoming(todayKey(), 45);
 const festKey = (f) => f.d + '|' + f.hi;
 const festSel = (P) => { const l = festList(); return l.find((f) => festKey(f) === P.fd) || l[0] || null; };
 function posterInit(k) {
   const D = todayKey(), f = festOn(D)[0];
-  if (!S.poster) S.poster = { kind: f ? 'greet' : 'quote', title: '', sub: '', valid: '', sel: topItems(S.bills, S.items, 10).map((i) => i.id), qi: quoteIndex(D), qt: null, fd: f ? festKey(f) : '', gt: null };
-  if (k && ['quote', 'greet', 'rate', 'offer'].includes(k)) S.poster.kind = k;
+  if (!S.poster) S.poster = { kind: 'daily', title: '', sub: '', valid: '', sel: topItems(S.bills, S.items, 10).map((i) => i.id), qi: quoteIndex(D), qt: null, fd: f ? festKey(f) : '', gt: null };
+  if (k && ['daily', 'quote', 'greet', 'rate', 'offer'].includes(k)) S.poster.kind = k;
   return S.poster;
 }
 function stOpts(P) {
@@ -1169,6 +1222,7 @@ function vPoster() {
   const r = route(), P = posterInit();
   if (r.q.get('k') && P.qh !== r.raw) { P.qh = r.raw; posterInit(r.q.get('k')); }
   const items = liveItems();
+  if (P.kind === 'daily') return vDailyPoster(P);
   if (P.kind === 'quote' || P.kind === 'greet') return vStatusPoster(P);
   return `<main class="screen no-tabs" style="gap:.7rem"><div class="row"><a class="icon-btn plain" data-act="back" href="#/more" aria-label="${L('वापस', 'Back')}">${ic('back', 24)}</a><h1 class="h1">${L('WhatsApp स्टेटस पोस्टर', 'WhatsApp status poster')}</h1></div>
   <p class="muted" style="margin:0">${L('रोज़ स्टेटस लगाइए — ग्राहक याद रखते हैं और ऑर्डर आते हैं। लोगो, नंबर और UPI अपने-आप।', 'Post daily — customers remember you. Logo, number and UPI added automatically.')}</p>
@@ -1184,7 +1238,7 @@ function vPoster() {
 
 function pkSeg(P) {
   const b = (k, t) => `<button class="${P.kind === k ? 'on' : ''}" data-act="pk-kind" data-k="${k}">${t}</button>`;
-  return `<div class="seg">${b('quote', L('सुविचार', 'Thought'))}${b('greet', L('त्योहार', 'Festival'))}${b('rate', L('रेट', 'Rates'))}${b('offer', L('ऑफ़र', 'Offer'))}</div>`;
+  return `<div class="seg">${b('daily', L('आज का', 'Today'))}${b('quote', L('सुविचार', 'Thought'))}${b('greet', L('त्योहार', 'Festival'))}${b('rate', L('रेट', 'Rates'))}${b('offer', L('ऑफ़र', 'Offer'))}</div>`;
 }
 function vStatusPoster(P) {
   const head = `<main class="screen no-tabs" style="gap:.7rem"><div class="row"><a class="icon-btn plain" data-act="back" href="#/more" aria-label="${L('वापस', 'Back')}">${ic('back', 24)}</a><h1 class="h1">${L('WhatsApp स्टेटस पोस्टर', 'WhatsApp status poster')}</h1></div>
@@ -3166,6 +3220,11 @@ const ACT = {
       POSTER = { blob, url: URL.createObjectURL(blob) }; openSheet({ type: 'poster' });
     } catch (e) { toast(L('पोस्टर नहीं बन पाया', 'Could not make poster')); }
   },
+  'dp-share': async () => { if (!DP.blob || DP.key !== todayKey()) { await dpMake(true); if (!DP.blob) return; } const r = await shareFile(DP.blob, `poster-${DP.key}.jpg`, shopName()); if (r === 'download') toast(L('फ़ोटो डाउनलोड हो गई — WhatsApp स्टेटस में लगाएँ', 'Downloaded — post it on WhatsApp status')); },
+  'dp-next': async () => { DP.v++; DP.title = null; DP.sub = null; await dpMake(true); },
+  'dp-apply': async () => { await dpMake(true); toast(L('बदलाव लग गया ✓', 'Updated ✓')); },
+  'dp-own-add': () => pickFile('image/*', async (f) => { try { await dpLoad(); const d = await photoFromFile(f); DP.own = [...DP.own, { id: db.newId(), d }].slice(-8); await db.setKV('posterPhotos', DP.own); toast(L('फ़ोटो जुड़ गई ✓', 'Photo added ✓')); await dpMake(true); render(); } catch (e) { toast(L('यह फ़ोटो नहीं खुली', 'Could not open this image')); } }),
+  'dp-own-del': async (t) => { await dpLoad(); DP.own = DP.own.filter((x) => x.id !== t.dataset.id); await db.setKV('posterPhotos', DP.own); await dpMake(true); render(); },
   'pk-send': async () => { if (!POSTER) return; const r = await shareFile(POSTER.blob, 'poster.png', shopName()); if (r === 'download') toast(L('फ़ोटो डाउनलोड हो गई — WhatsApp स्टेटस में लगाएँ', 'Downloaded — post it on WhatsApp status')); },
   dshop: (t) => { S.ui.dopen = S.ui.dopen === t.dataset.id ? '' : t.dataset.id; render(); },
   'dco-f': (t) => { S.ui.dco = t.dataset.k; render(); },
@@ -3387,6 +3446,8 @@ document.addEventListener('input', (ev) => {
   if (k === 'oadv') S.ord.adv = ev.target.value;
   if (k === 'btable') S.bill.table = ev.target.value.trim();
   if (k === 'pt') S.poster.title = ev.target.value;
+  if (k === 'dpt') DP.title = ev.target.value;
+  if (k === 'dps') DP.sub = ev.target.value;
   if (k === 'pq') S.poster.qt = ev.target.value;
   if (k === 'onl-min' || k === 'onl-note') { S.set.online = { ...onl(), ...(k === 'onl-min' ? { min: toPaise(ev.target.value || '0') || 0 } : { note: ev.target.value.slice(0, 140) }) }; clearTimeout(ONL.sv); ONL.sv = setTimeout(() => { saveSet(); onlinePublish(true); }, 1500); }
   if (k === 'scn' && SC.rows) SC.rows[+ev.target.dataset.i].name = ev.target.value;
