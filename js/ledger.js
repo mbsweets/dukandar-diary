@@ -121,9 +121,10 @@ export function payParams(search) {
 /** ग्राहक का खाता लिंक: उसी ग्राहक का हिसाब URL के # हिस्से में (सर्वर तक नहीं जाता)। rows = timeline (नया पहले)। */
 const b64e = (str) => { const by = new TextEncoder().encode(str); let s = ''; for (const x of by) s += String.fromCharCode(x); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
 const b64d = (t) => { const s = atob(t.replace(/-/g, '+').replace(/_/g, '/')); return new TextDecoder().decode(Uint8Array.from(s, (c) => c.charCodeAt(0))); };
+const locDay = (x) => { const d = new Date(x); if (isNaN(d)) return String(x || '').slice(0, 10); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 export function khataPack({ name, bal, rows, at = new Date().toISOString(), max = 30 }) {
-  const r = rows.slice(0, max).map((e) => [String(e.at).slice(0, 10), (e.kind === 'udhar' ? 'उधार' : 'जमा') + (e.note ? ' — ' + String(e.note).slice(0, 40) : ''), e.kind === 'udhar' ? e.amt : -e.amt, e.after]);
-  return b64e(JSON.stringify({ v: 1, n: String(name || '').slice(0, 60), b: bal, t: String(at).slice(0, 10), m: rows.length > max ? 1 : 0, r }));
+  const r = rows.slice(0, max).map((e) => [locDay(e.at), (e.kind === 'udhar' ? 'उधार' : 'जमा') + (e.note ? ' — ' + String(e.note).slice(0, 40) : ''), e.kind === 'udhar' ? e.amt : -e.amt, e.after]);
+  return b64e(JSON.stringify({ v: 1, n: String(name || '').slice(0, 60), b: bal, t: locDay(at), m: rows.length > max ? 1 : 0, r }));
 }
 export function khataUnpack(hash) {
   const m = /^#?k=([A-Za-z0-9_-]{4,20000})$/.exec(hash || '');

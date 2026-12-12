@@ -70,3 +70,20 @@ export function kotCanvas({ table, no, lines, at, note, shop }) {
   return cv;
 }
 export const canvasBlob = (cv) => new Promise((res) => cv.toBlob(res, 'image/png'));
+/** सादी सूची वाली पर्ची (लोडिंग शीट जैसी): rows = [[बायाँ, दायाँ, मोटा?]] */
+export function listCanvas({ title, sub, rows }) {
+  const W = 576, rowH = 46, H = 170 + rows.length * rowH, cv = document.createElement('canvas');
+  cv.width = W; cv.height = H;
+  const x = cv.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, W, H); x.fillStyle = '#000'; x.textBaseline = 'alphabetic';
+  const f = (w, s) => { x.font = `${w} ${s}px Mukta, sans-serif`; };
+  f(800, 40); x.textAlign = 'center'; x.fillText(String(title || '').slice(0, 26), W / 2, 56);
+  f(400, 26); x.fillText(String(sub || '').slice(0, 40), W / 2, 96);
+  x.fillRect(20, 116, W - 40, 4);
+  let y = 166;
+  for (const [l, r, b] of rows) {
+    x.textAlign = 'left'; f(b ? 800 : 500, b ? 34 : 30); x.fillText(String(l || '').slice(0, r ? 24 : 34), 24, y);
+    if (r) { x.textAlign = 'right'; f(800, 32); x.fillText(String(r), W - 24, y); }
+    y += rowH;
+  }
+  return cv;
+}

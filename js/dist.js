@@ -191,3 +191,24 @@ export function dayReport(day, { drows, entries, items }) {
   r.items = [...qty.values()].sort((a, b) => b.amt - a.amt);
   return r;
 }
+
+/** सुबह की लोडिंग शीट: एक दिन के सब ऑर्डर का कुल माल, कैरेट, और रूट के क्रम में दुकानें */
+export function loadSheet(rows, items, shops) {
+  const live = items.filter((i) => !i.del), byShop = new Map(shops.map((s) => [s.id, s]));
+  const tot = new Map(), crates = {}, list = [];
+  for (const r of rows) {
+    const s = byShop.get(r.cid);
+    if (!s || rowEmpty(r)) continue;
+    const lines = rowLines(r, live, s), pk = packsFor(r, live);
+    for (const l of lines) {
+      const k = (l.iid || 'sp:' + l.name) + '|' + (l.unit || '');
+      const t = tot.get(k) || { name: l.name, unit: l.unit || '', co: l.co || '', qty: 0 };
+      t.qty = Math.round((t.qty + Number(l.qty)) * 1000) / 1000; tot.set(k, t);
+    }
+    for (const [co, n] of Object.entries(pk)) crates[co] = (crates[co] || 0) + n;
+    list.push({ cid: s.id, name: s.name, route: s.route || '', lines, crates: pk });
+  }
+  list.sort((a, b) => shopSort(byShop.get(a.cid), byShop.get(b.cid)));
+  const its = [...tot.values()].sort((a, b) => (a.co || 'zzz').localeCompare(b.co || 'zzz') || a.name.localeCompare(b.name));
+  return { items: its, crates, shops: list };
+}
