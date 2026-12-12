@@ -1,6 +1,6 @@
 import * as db from './store.js';
 import { toPaise, fmt } from './money.js';
-import { summary, account, timeline, filterRows, reminderText, entryText, cleanPhone, live, upiLink, qrCaption } from './ledger.js';
+import { summary, account, timeline, filterRows, reminderText, entryText, cleanPhone, live, upiLink, qrCaption, payPageLink } from './ledger.js';
 import { qrSvg } from './qr.js';
 import * as cloud from './cloud.js';
 import { GST_RATES, GSTIN_RE, gstCalc, gstMonth, csv, rup, half } from './gst.js';
@@ -128,6 +128,9 @@ const saveSet = () => dbPut('kv', { k: 'settings', v: S.set });
 // QR छोटा और साफ़ रहे: नाम/नोट में सिर्फ़ अंग्रेज़ी अक्षर (हिंदी अक्षर QR को बहुत घना कर देते हैं)
 const ascii = (t) => { const x = String(t || '').replace(/[^\x20-\x7E]/g, '').replace(/\s+/g, ' ').trim().slice(0, 30); return /[A-Za-z0-9]/.test(x) ? x : ''; };
 const upiFor = (paise, note) => (S.set.shop.vpa ? upiLink({ vpa: S.set.shop.vpa, payee: ascii(shopName()), paise, note: ascii(note) }) : '');
+// भुगतान पेज: ऐप जिस साइट से चल रहा है वहीं का pay.html (APK या लोकल में चलने पर live साइट वाला)
+const PAY_PAGE = location.protocol === 'https:' && !/^(localhost|127\.)/.test(location.hostname) ? new URL('pay.html', location.href).href : 'https://mbsweets.github.io/dukandar-diary/pay.html';
+const payLink = (paise, note) => (S.set.shop.vpa && paise > 0 ? payPageLink({ base: PAY_PAGE, vpa: S.set.shop.vpa, payee: ascii(shopName()), paise, note: ascii(note) }) : '');
 const qrFor = (paise, note) => (S.set.shop.vpa && paise > 0 ? { link: upiFor(paise, note), amt: paise, vpa: S.set.shop.vpa } : null);
 const PM3 = [['cash', () => L('💵 काउंटर', '💵 Counter')], ['up', () => L('🔝 ऊपर गल्ला', '🔝 Kept-aside')], ['upi', () => '📱 UPI']];
 const ordMode0 = () => 'cash';
@@ -388,7 +391,7 @@ function vCustomer(id) {
   ${c.phone ? `<a class="icon-btn" href="tel:+91${esc(c.phone)}" aria-label="${L('कॉल करें', 'Call')}">${ic('call', 20)}</a>` : ''}<button class="icon-btn" data-act="cust-edit" aria-label="${L('ग्राहक बदलें', 'Edit customer')}">${ic('edit', 20)}</button></div>
   <div class="card"><div class="row between"><span class="muted">${a.bal > 0 ? L('लेना है', 'To collect') : a.bal < 0 ? L('एडवांस जमा है', 'Advance') : L('हिसाब बराबर', 'Settled')}</span>${a.dueDays >= 1 ? `<span class="tag ${a.dueDays >= 30 ? 'due' : 'gold'}">${a.dueDays} ${L('दिन से बकाया', 'days due')}</span>` : ''}</div>
   <div class="big ${k === 'due' ? 'due' : k === 'got' ? 'got' : ''}" style="font-size:2.1rem">${fmt(Math.abs(a.bal))}</div>${loyalOn() ? `<div class="sub" style="margin-top:.2rem">⭐ ${points(id, S.bills, loyal().per, (cust(id) || {}).ptsOpen || 0).bal} ${L('पॉइंट', 'points')}</div>` : ''}${isDist() ? (() => { const cb = Object.entries(crateBal(S.drows, id)).filter(([, v]) => v); return cb.length ? `<div class="sub" style="margin-top:.3rem">${cb.map(([co, v]) => `${esc(coName(co))}: ${v} ${L('कैरेट दुकान पर', 'crates at shop')}`).join(' · ')}</div>` : ''; })() : ''}</div>
-  ${a.bal > 0 ? `<div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.5rem">${act('remind-wa', 'wa', 'WhatsApp', 'background:var(--got-soft);border-color:var(--got-soft);color:var(--got)')}${act('remind-sms', 'sms', 'SMS')}${act('qr-cust', 'upi', L('QR से लें', 'QR'))}${act('stmt-img', 'doc', L('पूरा खाता', 'Statement'))}</div>${isDist() ? `<div class="grid2">${act('rem-img', 'upi', L('रिमाइंडर फ़ोटो (QR)', 'Reminder image (QR)'))}${act('dret-open', 'box', L('माल वापसी', 'Goods return'))}</div>${c.lim > 0 && a.bal > c.lim ? `<div class="card gold" style="margin:0">${L(`उधार सीमा ${fmt(c.lim)} से ${fmt(a.bal - c.lim)} ज़्यादा`, `${fmt(a.bal - c.lim)} over the ${fmt(c.lim)} limit`)}</div>` : ''}` : ''}
+  ${a.bal > 0 ? `<div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.5rem">${act('remind-wa', 'wa', 'WhatsApp', 'background:var(--got-soft);border-color:var(--got-soft);color:var(--got)')}${act('remind-sms', 'sms', 'SMS')}${act('qr-cust', 'upi', L('QR से लें', 'QR'))}${act('stmt-img', 'doc', L('पूरा खाता', 'Statement'))}</div>${S.set.shop.vpa ? act('rem-img-wa', 'upi', L('QR फ़ोटो WhatsApp पर भेजें', 'Send QR image on WhatsApp')) : ''}${isDist() ? `<div class="grid2">${act('dret-open', 'box', L('माल वापसी', 'Goods return'))}</div>${c.lim > 0 && a.bal > c.lim ? `<div class="card gold" style="margin:0">${L(`उधार सीमा ${fmt(c.lim)} से ${fmt(a.bal - c.lim)} ज़्यादा`, `${fmt(a.bal - c.lim)} over the ${fmt(c.lim)} limit`)}</div>` : ''}` : ''}
   <div class="card sand"><div class="sub" style="font-weight:700">${L('रिमाइंडर ऐसा जाएगा', 'Reminder preview')}</div><div style="font-size:.92rem;white-space:pre-line">${esc(reminder(c, a.bal))}</div></div>` : ''}
   ${promiseBox(c, a.bal)}
   <div class="sub" style="font-weight:700">${L('लेन-देन', 'Transactions')} (${tl.length})</div>
@@ -399,7 +402,7 @@ function vCustomer(id) {
 }
 
 function reminder(c, bal) {
-  return reminderText({ shop: shopName(), name: c.name.split(' ')[0], bal, lang: S.set.lang, link: S.set.shop.vpa ? `UPI ${S.set.shop.vpa}` : '' });
+  return reminderText({ shop: shopName(), name: c.name.split(' ')[0], bal, lang: S.set.lang, link: payLink(bal, 'Khata ' + c.name) });
 }
 
 function vEntry(r) {
@@ -2341,17 +2344,12 @@ async function saveEntry() {
   const e = { id: db.newId(), cid: c.id, kind: E.kind, amt, note: E.note.trim(), at, createdAt: now.toISOString(), ...(E.kind === 'jama' ? { mode: E.mode || 'cash' } : {}) };
   const after = account(entriesOf(c.id)).bal + (e.kind === 'udhar' ? amt : -amt);
   const p = putEntry(e);
-  const msg = S.set.wa && c.phone ? entryText({ shop: shopName(), name: c.name.split(' ')[0], kind: e.kind, amt, after, lang: S.set.lang }) : '';
-  // बाकी है और UPI ID है: सेव के बाद QR वाली फ़ोटो खुलेगी, संदेश उसके साथ जाएगा। नहीं तो पहले जैसा सिर्फ़ संदेश।
-  const imgAfter = msg && S.set.shop.vpa && after > 0 ? { type: 'billimg', rcid: c.id, cap: msg } : null;
-  if (msg && !imgAfter) waOpen(c.phone, msg);
+  // सीधे ग्राहक की WhatsApp चैट; बाकी हो तो संदेश में भुगतान पेज (QR) का लिंक
+  if (S.set.wa && c.phone) waOpen(c.phone, entryText({ shop: shopName(), name: c.name.split(' ')[0], kind: e.kind, amt, after, lang: S.set.lang, link: payLink(after, 'Khata ' + c.name) }));
   await p;
   S.entry = null;
   toast(L('सेव हो गया', 'Saved') + ' · ' + fmt(amt));
-  if (NAV.length > 1 && NAV[NAV.length - 2] === '#/c/' + c.id) {
-    if (imgAfter) addEventListener('hashchange', () => setTimeout(() => openSheet(imgAfter), 0), { once: true });
-    history.back();
-  } else { go('#/c/' + c.id, true); if (imgAfter) openSheet(imgAfter); }
+  if (NAV.length > 1 && NAV[NAV.length - 2] === '#/c/' + c.id) history.back(); else go('#/c/' + c.id, true);
 }
 
 const rateLbl = (u) => (perOf(u) === 100 ? L(`दाम (100 ${u} का)`, `Price (per 100 ${u})`) : L(`दाम (1 ${u} का)`, `Price (per ${u})`)) + ' *';
@@ -2822,10 +2820,8 @@ const ACT = {
   mic: () => startMic(),
   'wa-toggle': async () => { S.set.wa = !S.set.wa; await saveSet(); render(); },
   'entry-save': saveEntry,
-  'remind-wa': () => { // UPI ID है तो QR वाली फ़ोटो + संदेश साथ में; नहीं तो सिर्फ़ संदेश
-    const c = cust(route().id), bal = account(entriesOf(c.id)).bal;
-    if (S.set.shop.vpa && bal > 0) openSheet({ type: 'billimg', rcid: c.id, cap: reminder(c, bal) }); else waOpen(c.phone, reminder(c, bal));
-  },
+  'remind-wa': () => { const c = cust(route().id); waOpen(c.phone, reminder(c, account(entriesOf(c.id)).bal)); }, // सीधे ग्राहक की चैट; संदेश में भुगतान पेज का लिंक
+  'rem-img-wa': () => { const c = cust(route().id); openSheet({ type: 'billimg', rcid: c.id, cap: reminder(c, account(entriesOf(c.id)).bal) }); },
   'remind-sms': () => { const c = cust(route().id); const body = encodeURIComponent(reminder(c, account(entriesOf(c.id)).bal)); location.href = c.phone ? `sms:+91${c.phone}?body=${body}` : `sms:?body=${body}`; },
   'upi-share': () => { if (!S.set.shop.vpa) { toast(L('पहले "और" में अपनी UPI ID जोड़ें', 'Add your UPI ID in More first')); openSheet({ type: 'shop' }); return; } const c = cust(route().id); shareText(reminder(c, account(entriesOf(c.id)).bal), shopName()); },
   'stmt-share': () => {

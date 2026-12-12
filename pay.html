@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#7A1F1F">
+<meta name="robots" content="noindex">
+<title>भुगतान · दुकानदार डायरी</title>
+<link rel="icon" type="image/png" sizes="48x48" href="icons/favicon-48.png">
+<style>
+@font-face{font-family:Mukta;src:url(fonts/Mukta-400.woff) format('woff');font-weight:400}
+@font-face{font-family:Mukta;src:url(fonts/Mukta-700.woff) format('woff');font-weight:700}
+*{box-sizing:border-box}body{margin:0;font:400 1.05rem/1.4 Mukta,system-ui,sans-serif;background:#FBF7F0;color:#1E2230}
+.top{background:#7A1F1F;color:#fff;text-align:center;padding:1.4rem 1rem 1.6rem}
+.top .who{font-weight:700;font-size:1.1rem}.top .amt{font-weight:700;font-size:2.6rem;line-height:1.1;margin-top:.3rem}
+main{max-width:26rem;margin:-1rem auto 2rem;padding:0 1rem}
+.card{background:#fff;border:1px solid #E6DED0;border-radius:1rem;padding:1rem;text-align:center}
+.qr{width:15rem;height:15rem;margin:0 auto}.qr svg{width:100%;height:100%}
+.vpa{margin-top:.6rem;color:#5A5F6E;word-break:break-all}
+.btn{display:block;width:100%;margin-top:.8rem;padding:.9rem;border-radius:.8rem;border:0;font:700 1.1rem Mukta,sans-serif;text-decoration:none;text-align:center;cursor:pointer}
+.go{background:#14633A;color:#fff}.copy{background:#F1EBDF;color:#1E2230}
+.sub{font-size:.9rem;color:#6B7080;margin-top:.6rem}.foot{text-align:center;color:#9A9AA2;font-size:.85rem;margin-top:1rem}
+.bad{color:#9B2C2C;font-weight:700}
+</style>
+</head>
+<body>
+<div class="top"><div class="who" id="who"></div><div class="amt" id="amt"></div></div>
+<main><div class="card" id="card"></div><div class="foot">दुकानदार डायरी ऐप</div></main>
+<script type="module">
+import { qrSvg } from './js/qr.js';
+import { payParams } from './js/ledger.js';
+const P = payParams(location.search), card = document.getElementById('card');
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
+if (!P) {
+  card.append(el('p', 'bad', 'यह भुगतान लिंक अधूरा या ग़लत है। दुकान से नया लिंक माँगें।'));
+} else {
+  document.getElementById('who').textContent = P.pn || P.pa;
+  document.getElementById('amt').textContent = P.am ? '₹' + P.am : '';
+  const q = el('div', 'qr'); q.innerHTML = qrSvg(P.upi); card.append(q);
+  card.append(el('div', 'vpa', 'UPI ID: ' + P.pa));
+  const go = el('a', 'btn go', 'UPI ऐप से पैसे भेजें'); go.href = P.upi; card.append(go);
+  const cp = el('button', 'btn copy', 'UPI ID कॉपी करें');
+  cp.onclick = async () => { try { await navigator.clipboard.writeText(P.pa); cp.textContent = 'कॉपी हो गया ✓'; } catch (e) { cp.textContent = P.pa; } };
+  card.append(cp);
+  card.append(el('div', 'sub', 'BHIM · PhonePe · Paytm · Google Pay — कोई भी UPI ऐप। दूसरे फ़ोन से QR स्कैन भी कर सकते हैं।'));
+}
+</script>
+</body>
+</html>

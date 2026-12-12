@@ -96,6 +96,27 @@ export function upiLink({ vpa, payee, paise, note }) {
   return 'upi://pay?' + p.toString();
 }
 
+/** ग्राहक को भेजने वाला https लिंक: दबाने पर ऐप का भुगतान पेज खुलता है (QR + UPI ऐप वाला बटन)। WhatsApp में upi:// दबता नहीं, यह दबता है। */
+export function payPageLink({ base, vpa, payee, paise, note }) {
+  if (!vpa || !base) return '';
+  const p = new URLSearchParams({ pa: vpa, ...(payee ? { pn: payee } : {}) });
+  if (paise > 0) p.set('am', upiAmount(paise));
+  if (note) p.set('tn', note);
+  return base + '?' + p.toString();
+}
+
+/** भुगतान पेज के लिंक को पढ़कर जाँचता है; ग़लत हो तो null। upi = UPI ऐप खोलने वाला लिंक। */
+export function payParams(search) {
+  const q = new URLSearchParams(search || ''), pa = (q.get('pa') || '').trim(), am = (q.get('am') || '').trim();
+  if (!/^[A-Za-z0-9._-]{2,256}@[A-Za-z][A-Za-z0-9.-]{1,64}$/.test(pa)) return null;
+  if (am && !/^\d{1,7}(\.\d{1,2})?$/.test(am)) return null;
+  const pn = (q.get('pn') || '').slice(0, 80), tn = (q.get('tn') || '').slice(0, 80);
+  const u = new URLSearchParams({ pa, ...(pn ? { pn } : {}), cu: 'INR' });
+  if (am) u.set('am', am);
+  if (tn) u.set('tn', tn);
+  return { pa, pn, am, tn, upi: 'upi://pay?' + u.toString() };
+}
+
 /** विनम्र रिमाइंडर संदेश। */
 export function reminderText({ shop, name, bal, lang = 'hi', link = '' }) {
   const amt = fmt(bal);
@@ -113,13 +134,13 @@ export function qrCaption({ shop, paise, vpa, lang = 'hi' }) {
 }
 
 /** हर एंट्री के बाद ग्राहक को जाने वाला छोटा संदेश। */
-export function entryText({ shop, name, kind, amt, after, lang = 'hi' }) {
+export function entryText({ shop, name, kind, amt, after, lang = 'hi', link = '' }) {
   if (lang === 'en') {
-    return `${shop}: ${kind === 'udhar' ? 'Credit given' : 'Payment received'} ${fmt(amt)}. Balance now ${after > 0 ? fmt(after) + ' due' : after < 0 ? fmt(-after) + ' advance' : 'settled'}. — ${name}`;
+    return `${shop}: ${kind === 'udhar' ? 'Credit given' : 'Payment received'} ${fmt(amt)}. Balance now ${after > 0 ? fmt(after) + ' due' : after < 0 ? fmt(-after) + ' advance' : 'settled'}. — ${name}` + (link && after > 0 ? `\nPay here: ${link}` : '');
   }
   const what = kind === 'udhar' ? `${fmt(amt)} का उधार लिखा गया` : `${fmt(amt)} जमा हो गए`;
   const now = after > 0 ? `अब बाकी ${fmt(after)}` : after < 0 ? `आपका ${fmt(-after)} एडवांस जमा है` : 'हिसाब बराबर';
-  return `नमस्ते ${name} जी, ${shop} में आज ${what}। ${now}। धन्यवाद।`;
+  return `नमस्ते ${name} जी, ${shop} में आज ${what}। ${now}।` + (link && after > 0 ? `\nयहाँ से भेजें: ${link}\nधन्यवाद।` : ' धन्यवाद।');
 }
 
 /** भारतीय मोबाइल नंबर: 10 अंक, 6–9 से शुरू (+91 / 0 हटाकर)। */
