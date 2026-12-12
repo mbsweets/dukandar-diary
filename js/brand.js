@@ -482,6 +482,12 @@ export async function posterImage(o) {
 
 /** रोज़ का पोस्टर, पूरी असली फ़ोटो के साथ (1080×1920)।
  * o = { photo: url|dataURL|null, kind, tag, title, sub, by, price, fk, shop: { name, phone, vpa, addr }, logo, qr: upi link|'', en } */
+// लिखे हुए हिस्से की पहली लाइन कहाँ से शुरू हो, ताकि सब कुछ नीचे वाले दुकान-कार्ड (fy) के ऊपर ही रहे।
+// नीचे से ऊपर गिनती: कीमत की पट्टी, लेखक, संदेश की लाइनें, फिर बड़ी लाइनें।
+export function posterTextTop({ fy, lines, hs, subs, by, price }) {
+  const end = fy - 10 - (price ? 130 : 0); // कीमत हो तो पट्टी (104) और जगह छोड़ो
+  return end - (by ? 64 : 0) - subs * 70 - 4 - lines * (hs + 6);
+}
 export async function photoPoster(o) {
   const H = 1920, L = (h, e) => (o.en ? e : h);
   const [, logo, ph] = await Promise.all([fontsReady(), loadImg(o.logo), loadImg(o.photo)]);
@@ -504,8 +510,7 @@ export async function photoPoster(o) {
   font(ctx, 600, 50); const sl = o.sub ? wrap(ctx, o.sub, W - 2 * P - 20).slice(0, o.kind === 'quote' ? 5 : 3) : [];
   let hs = 128; font(ctx, 800, hs, true); let hl = wrap(ctx, o.title || '', W - 2 * P);
   if (hl.length > 1) { hs = 104; font(ctx, 800, hs, true); hl = wrap(ctx, o.title || '', W - 2 * P).slice(0, 2); }
-  const priceH = o.price ? 130 : 0, byH = o.by ? 64 : 0;
-  let y = fy - 70 - priceH - byH - sl.length * 70 - (hl.length - 1) * (hs + 6);
+  let y = posterTextTop({ fy, lines: hl.length, hs, subs: sl.length, by: !!o.by, price: !!o.price });
   ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.55)'; ctx.shadowBlur = 22; ctx.shadowOffsetY = 4;
   font(ctx, 800, hs, true); hl.forEach((l) => { text(ctx, l, P, y, 'left', gold); y += hs + 6; });
   y += 4; font(ctx, 600, 50); sl.forEach((l) => { text(ctx, l, P, y, 'left', '#FFFFFF'); y += 70; });
