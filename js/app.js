@@ -25,7 +25,7 @@ import { BILL_THEMES, LOGO_COLORS, LOGO_DESIGNS, defaultLetters, drawLogo, fonts
 import { festOn, upcoming, greetFor, QUOTES, quoteIndex } from './days.js';
 import { dailyPlan, PHOTO_BASE } from './dposter.js';
 
-const VERSION = '1.8.2';
+const VERSION = '1.8.3';
 const DEF = { lang: 'hi', mode: 'full', shop: { name: '', owner: '', phone: '', vpa: '', addr: '', fssai: '' }, large: false, demo: false, onboarded: false, wa: true, billTheme: 'maroon', welcome: 0, cash: null, cat: '' };
 const S = { brand: { logo: '', sign: '', logoCfg: null }, set: structuredClone(DEF), customers: [], entries: [], items: [], bills: [], expenses: [], days: [], orders: [], suppliers: [], stx: [], drows: [], ui: { q: '', tab: 'all' }, entry: null, bill: null, galla: {}, sheet: null, pickMode: 'full' };
 const $app = document.getElementById('app');
@@ -427,7 +427,7 @@ function vEntry(r) {
     : `<div><label class="field">${ic('search', 20, '#6B7080')}<span class="sr">${L('ग्राहक चुनें', 'Choose customer')}</span><input data-in="eq" value="${esc(E.q)}" placeholder="${L('ग्राहक का नाम लिखें', 'Type customer name')}" autocomplete="off"></label>
     <div class="list" style="margin-top:.4rem">${matches.map((m) => `<button class="item" data-act="cust-pick" data-id="${esc(m.id)}"><span class="av zero">${esc(ini(m.name))}</span><span class="grow name">${esc(m.name)}</span><span class="sub">${fmt(account(entriesOf(m.id)).bal)}</span></button>`).join('')}
     ${E.q.trim() ? `<button class="item" data-act="cust-new-q">${ic('plus', 20, '#1C3D6E')}<span class="grow name ink-t">${L('नया ग्राहक जोड़ें', 'Add new customer')}: “${esc(E.q.trim())}”</span></button>` : ''}</div></div>`}
-  <div style="text-align:center"><div class="big ${col}" style="font-size:2.2rem" aria-live="polite">${fmt(amt)}</div>${E.kind === 'jama' ? `<div class="seg" style="max-width:22rem;margin:.3rem auto 0">${PM3.map(([k, t]) => `<button class="${(E.mode || 'cash') === k ? 'on got' : ''}" data-act="emode" data-k="${k}" aria-pressed="${(E.mode || 'cash') === k}">${t()}</button>`).join('')}</div>` : ''}</div>
+  <div style="text-align:center"><div class="row" style="justify-content:center;gap:.5rem"><div class="big ${col}" style="font-size:2.2rem" aria-live="polite">${fmt(amt)}</div><button type="button" class="chip" data-act="ecalc" aria-label="${L('कैलकुलेटर', 'Calculator')}" style="height:1.9rem;padding:0 .55rem">🧮</button></div>${E.kind === 'jama' && c && bal > 0 ? `<div style="margin:.25rem 0"><button type="button" class="chip" data-act="ent-full" style="font-weight:700">💯 ${L('पूरा बाकी', 'Full due')} ${fmt(bal)}</button> <span class="sub">${L('या नीचे से रकम लिखें', 'or type below')}</span></div>` : ''}${E.kind === 'jama' ? `<div class="seg" style="max-width:22rem;margin:.3rem auto 0">${PM3.map(([k, t]) => `<button class="${(E.mode || 'cash') === k ? 'on got' : ''}" data-act="emode" data-k="${k}" aria-pressed="${(E.mode || 'cash') === k}">${t()}</button>`).join('')}</div>` : ''}</div>
   <div class="grid2"><label class="field">${ic('edit', 18, '#6B7080')}<span class="sr">${L('क्या सामान', 'Note')}</span><input data-in="note" value="${esc(E.note)}" maxlength="80" placeholder="${L('क्या सामान (ज़रूरी नहीं)', 'Items (optional)')}"></label>
   <label class="field"><span class="sr">${L('तारीख़', 'Date')}</span><input type="date" data-in="date" value="${esc(E.date)}" max="${todayStr()}"></label></div>
   <div class="keypad">${keys.map((k) => `<button data-act="key" data-k="${k}" aria-label="${k === '⌫' ? L('मिटाएँ', 'Delete') : k}">${k}</button>`).join('')}</div>
@@ -537,7 +537,7 @@ function upcTxt(key, movedStr, upcStr) {
   return df === 0 ? `<span class="got">✅ ${L('ऊपर वाला गल्ला बराबर है', 'Kept-aside matches')}</span>` : `<span class="due">⚠️ ${fmt(Math.abs(df))} ${df > 0 ? L('ज़्यादा है', 'extra') : L('कम है — कोई खर्च/पेमेंट लिखना छूटा?', 'short — any payment not entered?')}</span>`;
 }
 function xsForm(key, st) {
-  const fld = (id, nm, lab, v, ph = '0') => `<div><label class="lbl" for="${id}">${lab}</label><div class="field"><span class="muted">₹</span><input id="${id}" name="${nm}" data-in="${id}" inputmode="decimal" maxlength="9" value="${esc(v || '')}" placeholder="${ph}"></div></div>`;
+  const fld = (id, nm, lab, v, ph = '0') => `<div><label class="lbl" for="${id}">${lab}</label><div class="field"><span class="muted">₹</span><input id="${id}" name="${nm}" data-in="${id}" inputmode="decimal" maxlength="40" value="${esc(v || '')}" placeholder="${ph}">${calcBtn(id)}</div></div>`;
   return `${fld('gm', 'moved', '🔝 ' + L('आज ऊपर वाले गल्ले में कितने नोट रखे?', 'Notes moved to kept-aside today?'), st.moved)}
   <p data-diff style="margin:0;font-weight:700">${xsTxt(key, st.moved === '' ? null : toPaise(st.moved), st.paytm)}</p>
   ${fld('gp', 'paytm', '📱 ' + L('आज Paytm / UPI में कुल कितना आया?', 'Total Paytm / UPI today?'), st.paytm)}<p data-upi style="margin:0;font-weight:600">${upiTxt(key, st.paytm)}</p>
@@ -579,10 +579,10 @@ function vGalla(r) {
   const night = xs() && key === todayKey() && new Date().getHours() >= 20 && !g.closed;   // रात 8 के बाद "दिन बंद करें" सबसे ऊपर
   const closeCard = `<div class="card ${g.closed ? 'got' : 'gold'}"><b>${g.closed ? L('दिन बंद हो गया ✓', 'Day closed ✓') : L('दिन बंद करें', 'Close the day')}</b>
   <form data-form="close" style="display:flex;flex-direction:column;gap:.6rem;margin-top:.5rem">
-  ${xs() ? xsForm(key, S.galla) : `<div><label class="lbl" for="gc">${L('गल्ला गिनकर लिखें', 'Count the drawer and enter')}</label><div class="field"><span class="muted">₹</span><input id="gc" name="counted" data-in="gc" inputmode="decimal" maxlength="9" value="${esc(st.counted)}" placeholder="0"></div></div>
+  ${xs() ? xsForm(key, S.galla) : `<div><label class="lbl" for="gc">${L('गल्ला गिनकर लिखें', 'Count the drawer and enter')}</label><div class="field"><span class="muted">₹</span><input id="gc" name="counted" data-in="gc" inputmode="decimal" maxlength="40" value="${esc(st.counted)}" placeholder="0">${calcBtn('gc')}</div></div>
   <p data-diff style="margin:0;font-weight:700">${xs() ? xsTxt(key, counted, st.paytm) : diffTxt(counted === null ? null : counted - g.expected)}</p>
-  ${xs() ? `<div><label class="lbl" for="gp">${L('आज UPI / Paytm में कुल कितना आया? (Paytm ऐप में देखकर)', 'Total UPI / Paytm received today? (from the Paytm app)')}</label><div class="field"><span class="muted">₹</span><input id="gp" name="paytm" data-in="gp" inputmode="decimal" maxlength="9" value="${esc(st.paytm || '')}" placeholder="${L('ज़रूरी नहीं', 'Optional')}"></div></div><p data-upi style="margin:0;font-weight:600">${upiTxt(key, st.paytm)}</p>` : ''}
-  <div><label class="lbl" for="gm">${L('इसमें से ऊपर वाले गल्ले में रखा (ज़रूरी नहीं)', 'Of this, moved aside (optional)')}</label><div class="field"><span class="muted">₹</span><input id="gm" name="moved" data-in="gm" inputmode="decimal" maxlength="9" value="${esc(st.moved)}" placeholder="0"></div></div>
+  ${xs() ? `<div><label class="lbl" for="gp">${L('आज UPI / Paytm में कुल कितना आया? (Paytm ऐप में देखकर)', 'Total UPI / Paytm received today? (from the Paytm app)')}</label><div class="field"><span class="muted">₹</span><input id="gp" name="paytm" data-in="gp" inputmode="decimal" maxlength="40" value="${esc(st.paytm || '')}" placeholder="${L('ज़रूरी नहीं', 'Optional')}">${calcBtn('gp')}</div></div><p data-upi style="margin:0;font-weight:600">${upiTxt(key, st.paytm)}</p>` : ''}
+  <div><label class="lbl" for="gm">${L('इसमें से ऊपर वाले गल्ले में रखा (ज़रूरी नहीं)', 'Of this, moved aside (optional)')}</label><div class="field"><span class="muted">₹</span><input id="gm" name="moved" data-in="gm" inputmode="decimal" maxlength="40" value="${esc(st.moved)}" placeholder="0">${calcBtn('gm')}</div></div>
   <p class="sub" data-next style="margin:0">${nextTxt(counted, st.moved)}</p>`}<p class="due" data-err style="margin:0;font-weight:600"></p>
   <button class="btn ${g.closed ? '' : 'primary'} block" type="submit">${g.closed ? L('बदलाव सेव करें', 'Save changes') : L('दिन बंद करें', 'Close day')}</button></form></div>`;
   const strip = xs() && key === todayKey() && g.closed ? `<div class="card got" style="padding:.6rem .8rem"><button type="button" data-act="gl-edit" style="all:unset;display:flex;width:100%;justify-content:space-between;align-items:center;gap:.5rem;cursor:pointer"><span>✓ <b>${L('दिन बंद', 'Day closed')}</b> · ${L('नकद', 'Cash')} ${fmt(g.cashSales)} · UPI ${fmt(g.upiSales)} · 🔝 ${fmt(upperBal(S))}</span><span class="sub">${L('बदलें', 'Edit')}</span></button></div>` : '';
@@ -651,8 +651,8 @@ function vWelcome(r) {
   return `<main class="screen no-tabs" style="gap:.8rem">${body}${st > 1 ? `<a class="btn plain block" data-act="wgo" href="#/welcome?s=${st - 1}">${L('पीछे', 'Back')}</a>` : ''}</main>`;
 }
 function cashFields(g) {
-  return `<div><label class="lbl" for="cs">${L('काउंटर के गल्ले में अभी कितना नकद है?', 'Cash in the counter drawer now?')} *</label><div class="field"><span class="muted">₹</span><input id="cs" name="start" inputmode="decimal" maxlength="9" value="${g ? esc(String(g.expected / 100)) : ''}" placeholder="${L('गिनकर लिखें, जैसे 2500', 'Count and enter, e.g. 2500')}" data-autofocus></div></div>
-  <div><label class="lbl" for="cu">${L('ऊपर वाले गल्ले / तिजोरी में कितना है?', 'Cash kept aside (safe)?')}</label><div class="field"><span class="muted">₹</span><input id="cu" name="upper" inputmode="decimal" maxlength="10" value="${S.set.cash ? esc(String(upperBal(S) / 100)) : ''}" placeholder="${L('ज़रूरी नहीं', 'Optional')}"></div>
+  return `<div><label class="lbl" for="cs">${L('काउंटर के गल्ले में अभी कितना नकद है?', 'Cash in the counter drawer now?')} *</label><div class="field"><span class="muted">₹</span><input id="cs" name="start" inputmode="decimal" maxlength="40" value="${g ? esc(String(g.expected / 100)) : ''}" placeholder="${L('गिनकर लिखें, जैसे 2500', 'Count and enter, e.g. 2500')}" data-autofocus>${calcBtn('cs')}</div></div>
+  <div><label class="lbl" for="cu">${L('ऊपर वाले गल्ले / तिजोरी में कितना है?', 'Cash kept aside (safe)?')}</label><div class="field"><span class="muted">₹</span><input id="cu" name="upper" inputmode="decimal" maxlength="40" value="${S.set.cash ? esc(String(upperBal(S) / 100)) : ''}" placeholder="${L('ज़रूरी नहीं', 'Optional')}">${calcBtn('cu')}</div>
   <div class="sub" style="margin-top:.3rem">${L('दिन बंद करते समय जो पैसा ऊपर रखेंगे, वो इसमें अपने-आप जुड़ता जाएगा।', 'Money you move up at day close is added here automatically.')}</div></div>`;
 }
 
@@ -2001,7 +2001,7 @@ function renderSheet() {
     const e = S.entries.find((x) => x.id === sh.id);
     body = `<h2 class="h2">${e.kind === 'udhar' ? L('उधार', 'Credit') : L('जमा', 'Payment')} · ${fmt(e.amt)}</h2><div class="sub">${dateLabel(e.at)}${e.note ? ' · ' + esc(e.note) : ''}</div>
     <form data-form="entry-edit" style="display:flex;flex-direction:column;gap:.8rem">
-    <div><label class="lbl" for="ea">${L('रकम', 'Amount')}</label><div class="field"><span class="muted">₹</span><input id="ea" name="amt" inputmode="decimal" value="${esc((e.amt / 100).toString())}"></div></div>
+    <div><label class="lbl" for="ea">${L('रकम', 'Amount')}</label><div class="field"><span class="muted">₹</span><input id="ea" name="amt" inputmode="decimal" maxlength="40" value="${esc((e.amt / 100).toString())}">${calcBtn('ea')}</div></div>
     <div><label class="lbl" for="en">${L('सामान / नोट', 'Items / note')}</label><div class="field"><input id="en" name="note" maxlength="80" value="${esc(e.note || '')}"></div></div>
     ${e.kind === 'jama' && !e.open && !e.ret ? `<div class="seg units">${PM3.map(([k, t]) => `<label><input type="radio" name="mode" value="${k}" ${(e.mode || 'cash') === k ? 'checked' : ''}><span>${t()}</span></label>`).join('')}</div>` : ''}
     ${e.edits ? `<div class="sub">${L('पहले', 'Before')}: ${e.edits.map((x) => fmt(x.amt)).join(' → ')}</div>` : ''}
@@ -2091,10 +2091,14 @@ function renderSheet() {
     <div><span class="lbl">${L('पैसा कहाँ से दिया?', 'Paid from?')}</span><div class="seg units">${[['galla', L('गल्ले से', 'Drawer')], ['upper', L('🔝 ऊपर से', 'Kept-aside')], ['upi', L('ऑनलाइन', 'Online')]].map(([k, t]) => `<label><input type="radio" name="from" value="${k}" ${k === (x.from || (xs() ? 'upper' : 'galla')) ? 'checked' : ''}><span>${t}</span></label>`).join('')}</div></div>` : ''}
     <p class="due" data-err style="margin:0;font-weight:600"></p>
     ${sh.id ? `<div class="grid2"><button class="btn" type="button" data-act="exp-del" style="color:var(--due)">${L('मिटाएँ', 'Delete')}</button><button class="btn primary" type="submit">${L('सेव करें', 'Save')}</button></div>` : `<button class="btn primary block" type="submit">${L('सेव करें', 'Save')}</button>`}</form>`;
+  } else if (sh.type === 'ecalc') {
+    body = `<h2 class="h2">🧮 ${L('कैलकुलेटर', 'Calculator')}</h2><form data-form="ecalc" style="display:flex;flex-direction:column;gap:.7rem">
+    <div><div class="field"><span class="muted">₹</span><input id="ecx" name="amt" inputmode="decimal" maxlength="40" value="${esc(sh.v || '')}" placeholder="${L('जैसे 120+80+45', 'e.g. 120+80+45')}" data-autofocus>${calcBtn('ecx')}</div></div>
+    <p class="due" data-err style="margin:0;font-weight:600"></p><button class="btn primary block" type="submit">✓ ${L('रकम डालें', 'Use this amount')}</button></form>`;
   } else if (sh.type === 'opening') {
     const g = dayCash(sh.key, S);
     body = `<h2 class="h2">${L('सुबह गल्ले में कितना था?', 'Opening cash in drawer?')}</h2><p class="sub" style="margin:0">${L('पिछले दिन बंद करने पर अपने-आप भरता है। अलग हो तो यहाँ ठीक करें।', 'Filled from last day close. Correct it here if different.')}</p>
-    <form data-form="opening" style="display:flex;flex-direction:column;gap:.8rem"><div class="field"><span class="muted">₹</span><input name="amt" inputmode="decimal" maxlength="9" value="${esc(String(g.opening / 100))}" data-autofocus></div>
+    <form data-form="opening" style="display:flex;flex-direction:column;gap:.8rem"><div><div class="field"><span class="muted">₹</span><input id="oa" name="amt" inputmode="decimal" maxlength="40" value="${esc(String(g.opening / 100))}" data-autofocus>${calcBtn('oa')}</div></div>
     <p class="due" data-err style="margin:0;font-weight:600"></p><button class="btn primary block" type="submit">${L('सेव करें', 'Save')}</button></form>`;
   } else if (sh.type === 'billimg') {
     body = `<div class="row between"><h2 class="h2">${sh.qamt ? L('QR की फ़ोटो', 'QR image') : sh.rcid ? L('रिमाइंडर की फ़ोटो', 'Reminder image') : sh.did ? L('डिलीवरी बिल की फ़ोटो', 'Delivery bill image') : sh.cid ? L('खाते की फ़ोटो', 'Account image') : sh.oid ? L('ऑर्डर की फ़ोटो', 'Order image') : sh.id ? L('बिल की फ़ोटो', 'Bill image') : L('नमूना बिल', 'Sample bill')}</h2><button class="icon-btn plain" data-act="sheet-close" aria-label="${L('बंद करें', 'Close')}">✕</button></div>
@@ -2138,8 +2142,8 @@ function renderSheet() {
     <div class="sumrow"><b>${L('आज का बिल', "Today's bill")}</b><b data-dlvamt>${fmt(Math.max(0, lines.reduce((t, l) => t + lineAmt(l), 0) - ((dl && dl.disc) || 0)))}</b></div>
     <div class="sumrow"><span>${L('पुराना बाकी', 'Old balance')}</span><b class="${bal > 0 ? 'due' : ''}" data-dlvold="${bal}">${fmt(bal)}</b></div>
     ${P0.upiPend ? `<div class="card gold" style="margin:0;padding:.7rem .9rem"><b>UPI ${fmt(P0.upiPend)} ${L('की जाँच बाकी है', 'not yet checked')}</b><div class="sub">${L('अपने UPI ऐप या बैंक में देखें। पैसा आ गया हो तो नीचे टिक करके सेव करें, तभी बाकी घटेगा।', 'Check your UPI app or bank. If it arrived, tick below and save; only then the balance goes down.')}</div></div>` : ''}
-    <div class="grid2"><div><label class="lbl" for="dpc">${L('नकद मिला', 'Cash received')}</label><div class="field"><span class="muted">₹</span><input id="dpc" name="pc" inputmode="decimal" maxlength="9" value="${P0.cash ? esc(String(P0.cash / 100)) : ''}" placeholder="0" data-in="dlvq"></div></div>
-    <div><label class="lbl" for="dpu">${L('UPI से मिला', 'UPI received')}</label><div class="field"><span class="muted">₹</span><input id="dpu" name="pu" inputmode="decimal" maxlength="9" value="${P0.upi ? esc(String(P0.upi.amt / 100)) : ''}" placeholder="0" data-in="dlvq"></div></div></div>
+    <div class="grid2"><div><label class="lbl" for="dpc">${L('नकद मिला', 'Cash received')}</label><div class="field"><span class="muted">₹</span><input id="dpc" name="pc" inputmode="decimal" maxlength="40" value="${P0.cash ? esc(String(P0.cash / 100)) : ''}" placeholder="0" data-in="dlvq">${calcBtn('dpc')}</div><button type="button" class="chip" data-act="dlv-full" style="font-weight:700;margin-top:.35rem">💯 ${L('पूरा बाकी', 'Full due')}</button></div>
+    <div><label class="lbl" for="dpu">${L('UPI से मिला', 'UPI received')}</label><div class="field"><span class="muted">₹</span><input id="dpu" name="pu" inputmode="decimal" maxlength="40" value="${P0.upi ? esc(String(P0.upi.amt / 100)) : ''}" placeholder="0" data-in="dlvq">${calcBtn('dpu')}</div></div></div>
     <label class="row" style="gap:.5rem;align-items:flex-start"><input type="checkbox" name="uok" value="1" data-in="dlvq" ${P0.upiOk ? 'checked' : ''} style="width:1.2rem;height:1.2rem;margin-top:.15rem"><span class="sub">${L('UPI का पैसा मेरे UPI ऐप / बैंक में आ गया, मैंने देख लिया। (टिक न हो तो "जाँच बाकी" रहेगा और बाकी नहीं घटेगा)', 'UPI money has arrived, I checked my UPI app / bank. (If not ticked, it stays "to check" and the balance does not go down)')}</span></label>
     ${sc.lim > 0 ? `<div class="sub" style="margin:0">${L('उधार सीमा', 'Credit limit')}: ${fmt(sc.lim)}${bal > sc.lim ? ' · <b class="due">' + L('पहले से सीमा से ज़्यादा', 'already over limit') + '</b>' : ''}</div>` : ''}
     <div class="sumrow"><b>${L('इसके बाद कुल बाकी', 'Balance after this')}</b><b data-dlvrest>${fmt(bal + Math.max(0, lines.reduce((t, l) => t + lineAmt(l), 0) - ((dl && dl.disc) || 0)) - P0.got)}</b></div>
@@ -2179,7 +2183,7 @@ function renderSheet() {
   } else if (sh.type === 'opay') {
     const o = S.orders.find((x) => x.id === sh.id), due = oDue(o);
     body = `<h2 class="h2">${L('ऑर्डर', 'Order')} #${o.no} · ${L('पैसा लिया', 'Payment')}</h2><form data-form="opay" style="display:flex;flex-direction:column;gap:.8rem">
-    <div><label class="lbl" for="pa">${L('रकम', 'Amount')} *</label><div class="field"><span class="muted">₹</span><input id="pa" name="amt" inputmode="decimal" maxlength="9" value="${due > 0 ? esc(String(due / 100)) : ''}" data-autofocus></div></div>
+    <div><label class="lbl" for="pa">${L('रकम', 'Amount')} *</label><div class="field"><span class="muted">₹</span><input id="pa" name="amt" inputmode="decimal" maxlength="40" value="${due > 0 ? esc(String(due / 100)) : ''}" data-autofocus>${calcBtn('pa')}</div>${fullChip('pa', due)}</div>
     <div class="seg units">${PM3.map(([k, t]) => `<label><input type="radio" name="mode" value="${k}" ${k === ordMode0() ? 'checked' : ''}><span>${t()}</span></label>`).join('')}</div>
     <p class="due" data-err style="margin:0;font-weight:600"></p><button class="btn primary block" type="submit">${L('सेव करें', 'Save')}</button></form>`;
   } else if (sh.type === 'ocancel') {
@@ -2203,7 +2207,7 @@ function renderSheet() {
     ${sitems.length ? `<div class="list">${sitems.map((i) => `<div class="line" style="padding:.4rem .8rem"><span class="grow" style="min-width:0">${esc(i.name)}<span class="sub" style="display:block">${fmt(i.rate)}/${esc(i.unit)}${i.cr ? ` · 1 ${L('कैरेट', 'crate')} = ${i.cr}` : ''}</span></span>
       ${i.cr ? `<input class="qty-in" name="c_${esc(i.id)}" type="number" inputmode="numeric" min="0" placeholder="${L('कैरेट', 'Crates')}" data-in="sq" aria-label="${esc(i.name)} ${L('कैरेट', 'crates')}">` : ''}<input class="qty-in" name="q_${esc(i.id)}" type="number" inputmode="decimal" min="0" step="any" placeholder="${i.cr ? L('खुला', 'Loose') : esc(i.unit)}" data-in="sq" aria-label="${esc(i.name)}"></div>`).join('')}</div>
     <div class="sumrow"><b>${L('रकम (अपने-आप)', 'Amount (auto)')}</b><b data-stot>₹0</b></div>` : ''}
-    <div class="grid2"><div><label class="lbl" for="ta">${sitems.length ? L('या सीधे रकम', 'Or amount') : L('रकम', 'Amount')} *</label><div class="field"><span class="muted">₹</span><input id="ta" name="amt" inputmode="decimal" maxlength="40" ${sitems.length ? '' : 'data-autofocus'}>${calcBtn('ta')}</div></div>
+    <div class="grid2"><div><label class="lbl" for="ta">${sitems.length ? L('या सीधे रकम', 'Or amount') : L('रकम', 'Amount')} *</label><div class="field"><span class="muted">₹</span><input id="ta" name="amt" inputmode="decimal" maxlength="40" ${sitems.length ? '' : 'data-autofocus'}>${calcBtn('ta')}</div>${buy || !sp0.id ? '' : fullChip('ta', supBal(stxOf(sp0.id)).bal)}</div>
     <div><label class="lbl" for="tdt">${L('तारीख़', 'Date')}</label><div class="field"><input id="tdt" type="date" name="date" value="${todayStr()}" max="${todayStr()}"></div></div></div>
     <div><label class="lbl" for="tn">${buy ? L('क्या माल / बिल नं.', 'Goods / bill no.') : L('नोट', 'Note')}</label><div class="field"><input id="tn" name="note" maxlength="60"></div></div>
     ${buy ? `<div><label class="lbl" for="tdue">${ic('bell', 14)} ${L('कब तक देना है? (ज़रूरी नहीं — याद आएगी)', 'Pay by? (optional — you get a reminder)')}</label><div class="field"><input id="tdue" type="date" name="due" min="${todayStr()}"></div></div>` : ''}
@@ -2481,6 +2485,9 @@ function calcEval(str) {
   for (const m of e.match(/[+-]?[^+-]+/g) || []) { const sg = m[0] === '-' ? -1 : 1, p = m.replace(/^[+-]/, '').split(/([*/])/); let v = parseFloat(p[0]); for (let i = 1; i < p.length; i += 2) { const n = parseFloat(p[i + 1]); v = p[i] === '*' ? v * n : v / n; } tot += sg * v; }
   return Number.isFinite(tot) ? String(Math.round(tot * 100) / 100) : '';
 }
+// 💯 पूरी रकम एक दबाव में (MB हिसाब डायरी जैसा): दबाने पर बाकी रकम भर जाती है, नहीं तो अपने मन से लिखें
+const amtStr = (p) => (p % 100 ? (p / 100).toFixed(2) : String(p / 100));
+const fullChip = (id, paise, label) => paise > 0 ? `<div class="row" style="gap:.5rem;flex-wrap:wrap;margin-top:.35rem"><button type="button" class="chip" data-act="amt-full" data-for="${id}" data-v="${amtStr(paise)}" style="font-weight:700">💯 ${label || L('पूरा बाकी', 'Full due')} ${fmt(paise)}</button><span class="sub">${L('या अपने मन से रकम लिखें', 'or type any amount')}</span></div>` : '';
 const calcBtn = (id) => `<button type="button" class="chip" data-act="calc" data-for="${id}" aria-label="${L('कैलकुलेटर', 'Calculator')}" style="height:1.9rem;padding:0 .55rem;flex:none">🧮</button>`;
 function readForm(f) { return Object.fromEntries(new FormData(f).entries()); }
 function formErr(f, msg) { const p = f.querySelector('[data-err]'); if (p) p.textContent = msg; }
@@ -2494,7 +2501,7 @@ async function onSubmit0(ev) {
   const f = ev.target.closest('form[data-form]'); if (!f) return;
   ev.preventDefault();
   const d = readForm(f);
-  if (d.amt && /\d\s*[-+×÷*/−]\s*\d/.test(d.amt)) d.amt = calcEval(d.amt);
+  for (const el of f.querySelectorAll('input[inputmode="decimal"][name]')) { const v = d[el.name]; if (v && /\d\s*[-+×÷*/−]\s*\d/.test(v) && /^[\d\s.+\-×÷*/−]+$/.test(v)) d[el.name] = calcEval(v); }
   const kind = f.dataset.form;
   if (kind === 'setup' || kind === 'shop') {
     const phone = d.phone ? cleanPhone(d.phone) : '';
@@ -2805,6 +2812,12 @@ async function onSubmit0(ev) {
     await putRec('expenses', x); S.galla = {};
     closeSheet(); render(); toast(L('सेव हो गया', 'Saved'));
   }
+  if (kind === 'ecalc') {
+    const amt = toPaise(d.amt || '0');
+    if (!(amt > 0) || amt > 999999999) return formErr(f, L('रकम सही लिखें', 'Enter a valid amount'));
+    if (S.entry) S.entry.digits = amtStr(amt);
+    closeSheet(); render(); return;
+  }
   if (kind === 'opening') {
     const amt = toPaise(d.amt || '0');
     if (!(amt >= 0)) return formErr(f, L('रकम सही लिखें', 'Enter a valid amount'));
@@ -2867,7 +2880,7 @@ const ACT = {
   undo: async () => { const u = toast.undo; $toast.innerHTML = ''; toast.undo = null; if (u) await u(); },
   kind: (t) => { S.entry.kind = t.dataset.k; render(); },
   emode: (t) => { S.entry.mode = t.dataset.k; render(); },
-  key: (t) => { const E = S.entry, k = t.dataset.k; if (k === '⌫') E.digits = E.digits.slice(0, -1); else if ((E.digits + k).replace(/^0+/, '').length <= 7) E.digits = (E.digits + k).replace(/^0+(?=\d)/, ''); render(); },
+  key: (t) => { const E = S.entry, k = t.dataset.k; if (k === '⌫') E.digits = E.digits.slice(0, -1); else if (!/\.\d\d$/.test(E.digits) && (E.digits + k).replace(/^0+/, '').split('.')[0].length <= 7) E.digits = (E.digits + k).replace(/^0+(?=\d)/, ''); render(); },
   'cust-pick': (t) => { S.entry.cid = t.dataset.id; S.entry.q = ''; render(); },
   'cust-clear': () => { S.entry.cid = null; render(); },
   'cust-new-q': () => openSheet({ type: 'cust', name: S.entry.q.trim(), from: 'entry' }),
@@ -3035,10 +3048,21 @@ const ACT = {
   'onl-set': async (t) => { const k = t.dataset.k, o = { ...onl() }; o[k] = o[k] === false; if (o.home === false && o.pick === false) o[k === 'home' ? 'pick' : 'home'] = true; S.set.online = o; await saveSet(); render(); onlinePublish(true); },
   'onl-out': async (t) => { const it = S.items.find((x) => x.id === t.dataset.id); if (!it) return; await putRec('items', { ...it, out: it.out === todayKey() ? '' : todayKey() }); render(); onlineSoon(); },
   calc: (t) => {
-    const f = t.closest('form'), old = f && f.querySelector('[data-calc]'); if (old) return old.remove();
+    const f = t.closest('form'), old = f && f.querySelector('[data-calc]'); if (old) { old.remove(); if (old.dataset.calc === t.dataset.for) return; }
     const box = document.createElement('div'); box.dataset.calc = t.dataset.for; box.style.cssText = 'display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.3rem';
     box.innerHTML = ['7', '8', '9', '÷', '4', '5', '6', '×', '1', '2', '3', '−', 'C', '0', '.', '+', '⌫', '='].map((c) => `<button type="button" class="btn small" data-act="calc-k" data-k="${c}" style="${c === '=' ? 'grid-column:span 3;background:var(--ink);color:#fff' : ''}">${c}</button>`).join('');
     document.getElementById(t.dataset.for).closest('.field').parentElement.after(box);
+  },
+  'amt-full': (t) => { const i = document.getElementById(t.dataset.for); if (!i) return; i.value = t.dataset.v; i.dispatchEvent(new Event('input', { bubbles: true })); i.focus(); },
+  'ent-full': () => { const E = S.entry, c = E && E.cid ? cust(E.cid) : null; if (!c) return; const b = account(entriesOf(c.id)).bal; if (b > 0) { E.digits = amtStr(b); render(); } },
+  ecalc: () => openSheet({ type: 'ecalc', v: S.entry && S.entry.digits ? S.entry.digits : '' }),
+  'dlv-full': (t) => { // नकद में इतना भरें कि इसके बाद बाकी 0 हो (UPI जो देखा जा चुका, वो घटाकर)
+    const f = t.closest('form'), row = S.drows.find((x) => x.id === S.sheet.id); if (!f || !row) return;
+    const lines = rowLines(row, S.items, cust(row.cid)), num = (n, dv) => { const v = f.elements[n] ? String(f.elements[n].value).trim() : ''; return v === '' ? dv : toPaise(v); };
+    const gross = lines.reduce((s, l, i) => s + lineAmt({ ...l, qty: Number(f.elements['l' + i].value) || 0, rate: num('r' + i, l.rate) || 0 }), 0);
+    const amt = Math.max(0, gross - (num('disc', 0) || 0)), oldEl = $sheet.querySelector('[data-dlvold]'), old = oldEl ? Number(oldEl.dataset.dlvold) || 0 : 0;
+    const upi = f.elements.uok && f.elements.uok.checked ? num('pu', 0) || 0 : 0, want = Math.max(0, old + amt - upi);
+    f.elements.pc.value = amtStr(want); f.elements.pc.dispatchEvent(new Event('input', { bubbles: true }));
   },
   'calc-k': (t) => {
     const inp = document.getElementById(t.closest('[data-calc]').dataset.calc), k = t.dataset.k;
