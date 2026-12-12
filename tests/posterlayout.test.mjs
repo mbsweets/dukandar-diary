@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { posterTextTop } from '../js/brand.js';
-import { qrMatrix, drawQR } from '../js/qr.js';
 
 // photoPoster जैसा ही हिसाब दोहराकर हर लाइन का निचला किनारा निकालो
 function bottoms(o) {
@@ -27,11 +26,3 @@ for (const c of [
   });
 }
 
-test('poster QR with a dummy UPI id fits inside the shop card', () => {
-  const upi = 'upi://pay?pa=test.shop@okaxis&pn=Test%20Shop&cu=INR';
-  const m = qrMatrix(upi); assert.ok(m.size >= 21);
-  const rects = []; const ctx = { fillStyle: '', fillRect: (x, y, w, h) => rects.push([x, y, w, h]), save() {}, restore() {} };
-  const qs = 196, x = 1080 - 56 + 16 - 22 - qs, y = fy + 22; drawQR(ctx, upi, x, y, qs);
-  assert.ok(rects.length > 50);
-  for (const [rx, ry, rw, rh] of rects) { assert.ok(rx >= x - 1 && rx + rw <= x + qs + 1); assert.ok(ry >= y - 1 && ry + rh <= y + qs + 1 && ry + rh <= fy + 240); }
-});

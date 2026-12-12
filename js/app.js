@@ -1152,8 +1152,8 @@ async function dpLoad() {
   if (!DP.own) DP.own = (await db.getKV('posterPhotos', [])) || [];
 }
 const dpTop = () => topItems(S.bills, S.items, 6).concat(liveItems()).filter((i, n, a) => a.findIndex((x) => x.id === i.id) === n).filter((i) => i.rate).slice(0, 8).map((i) => ({ id: i.id, name: i.name, priceTxt: rateTxt(i.rate, i.unit, i.per || 1) }));
-// दुकान का नाम, नंबर, पता, UPI, लोगो या भाषा बदले तो आज का पोस्टर दोबारा बने (QR बाद में डालने पर भी)
-function dpSig() { const sh = S.set.shop || {}; return [shopName(), sh.phone || '', sh.addr || '', upiFor(0, 'Dukan') || '', (S.brand.logo || '').length, S.set.lang].join('|'); }
+// दुकान का नाम, नंबर, पता, लोगो या भाषा बदले तो आज का पोस्टर दोबारा बने (पोस्टर पर पेमेंट QR नहीं जाता)
+function dpSig() { const sh = S.set.shop || {}; return [shopName(), sh.phone || '', sh.addr || '', (S.brand.logo || '').length, S.set.lang].join('|'); }
 function dpStale() { return !DP.url || DP.key !== todayKey() || DP.sig !== dpSig(); }
 async function dpMake(force) {
   const key = todayKey();
@@ -1165,7 +1165,7 @@ async function dpMake(force) {
     const sig = dpSig();
     const plan = dailyPlan({ key, variant: DP.v, index: DP.idx, own: DP.own.map((x) => x.id), top: dpTop(), items: liveItems(), en: S.set.lang === 'en' });
     const photo = !plan.photo ? null : plan.photo.src === 'own' ? (DP.own.find((x) => x.id === plan.photo.id) || {}).d : PHOTO_BASE + plan.photo.f;
-    const blob = await photoPoster({ ...plan, title: DP.title ?? plan.title, sub: DP.sub ?? plan.sub, by: DP.sub == null || DP.sub === plan.sub ? plan.by : '', photo, shop: { ...S.set.shop, name: shopName() }, logo: S.brand.logo, qr: upiFor(0, 'Dukan'), en: S.set.lang === 'en' });
+    const blob = await photoPoster({ ...plan, title: DP.title ?? plan.title, sub: DP.sub ?? plan.sub, by: DP.sub == null || DP.sub === plan.sub ? plan.by : '', photo, shop: { ...S.set.shop, name: shopName() }, logo: S.brand.logo, en: S.set.lang === 'en' });
     if (DP.url) URL.revokeObjectURL(DP.url);
     Object.assign(DP, { key, sig, plan, blob, url: URL.createObjectURL(blob) });
   } catch (e) { console.warn('poster', e); DP.fail = key + dpSig(); }
@@ -1178,7 +1178,7 @@ function dpCard() {
   return `<div class="card" style="display:flex;gap:.8rem;align-items:center;padding:.7rem">
   <a href="#/poster?k=daily" style="flex:none;width:4.4rem;height:7.8rem;border-radius:10px;overflow:hidden;background:linear-gradient(160deg,#F59E0B,#7A1F1F)">${DP.url && DP.key === todayKey() ? `<img src="${DP.url}" alt="${L('आज का पोस्टर', "Today's poster")}" style="width:100%;height:100%;object-fit:cover">` : ''}</a>
   <div class="grow" style="min-width:0"><b>✨ ${L('आज का पोस्टर तैयार', "Today's poster is ready")}</b>
-  <div class="sub" style="margin:.2rem 0 .55rem">${DP.plan ? esc(DP.plan.title) + ' · ' : ''}${L('आपकी दुकान का नाम, नंबर और QR के साथ', 'With your shop name, number and QR')}</div>
+  <div class="sub" style="margin:.2rem 0 .55rem">${DP.plan ? esc(DP.plan.title) + ' · ' : ''}${L('आपकी दुकान के नाम और नंबर के साथ', 'With your shop name and number')}</div>
   <button class="btn primary small block" data-act="dp-share">${ic('wa', 18)} ${L('WhatsApp स्टेटस पर लगाएँ', 'Post on WhatsApp status')}</button>
   <a class="sub" href="#/poster?k=daily" style="display:block;margin-top:.4rem;text-align:center">${L('दूसरा डिज़ाइन · बदलें', 'Another design · edit')}</a></div></div>`;
 }
