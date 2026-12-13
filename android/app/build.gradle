@@ -1,0 +1,16 @@
+plugins { id 'com.android.application' }
+// दुकानदार डायरी का Play Store वाला ऐप: यह सिर्फ़ लाइव वेब ऐप (GitHub Pages) को पूरी स्क्रीन में खोलता है (Trusted Web Activity)।
+android {
+    namespace 'io.github.mbsweets.dukandardiary'
+    compileSdk 36
+    defaultConfig {
+        applicationId 'io.github.mbsweets.dukandardiary'
+        minSdk 21
+        targetSdk 36
+        versionCode 1
+        versionName '1.8.6'
+    }
+    buildTypes { release { minifyEnabled false } }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+}
+dependencies { implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.6.2' }

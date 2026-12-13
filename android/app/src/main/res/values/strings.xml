@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="appName">दुकानदार डायरी</string>
+    <string name="launchUrl">https://mbsweets.github.io/dukandar-diary/?src=app</string>
+    <string name="providerAuthority">io.github.mbsweets.dukandardiary.fileprovider</string>
+    <string name="assetStatements" translatable="false">[{ \"relation\": [\"delegate_permission/common.handle_all_urls\"], \"target\": {\"namespace\": \"web\", \"site\": \"https://mbsweets.github.io\"}}]</string>
+</resources>
