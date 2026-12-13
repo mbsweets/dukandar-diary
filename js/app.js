@@ -25,7 +25,7 @@ import { BILL_THEMES, LOGO_COLORS, LOGO_DESIGNS, defaultLetters, drawLogo, fonts
 import { festOn, upcoming, greetFor, QUOTES, quoteIndex } from './days.js';
 import { dailyPlan, PHOTO_BASE } from './dposter.js';
 
-const VERSION = '1.8.5';
+const VERSION = '1.8.6';
 const DEF = { lang: 'hi', mode: 'full', shop: { name: '', owner: '', phone: '', vpa: '', addr: '', fssai: '' }, large: false, demo: false, onboarded: false, wa: true, billTheme: 'maroon', welcome: 0, cash: null, cat: '' };
 const S = { brand: { logo: '', sign: '', logoCfg: null }, set: structuredClone(DEF), customers: [], entries: [], items: [], bills: [], expenses: [], days: [], orders: [], suppliers: [], stx: [], drows: [], ui: { q: '', tab: 'all' }, entry: null, bill: null, galla: {}, sheet: null, pickMode: 'full' };
 const $app = document.getElementById('app');
@@ -1608,13 +1608,25 @@ function pro(f) { if (proState(S.set).pro) return true; openSheet({ type: 'pro',
 // ---------- PIN ताला ----------
 const LOCK = { open: false, d: '', err: '', hid: 0 };
 async function pinHash(pin, salt) { const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(salt + ':' + pin)); return Array.from(new Uint8Array(b), (x) => x.toString(16).padStart(2, '0')).join(''); }
+// रिकवरी कोड: PIN लगाते समय एक बार दिखता है, मालिक लिखकर रखे। फ़ोन में सिर्फ़ उसका hash।
+const REC_ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+const recNew = () => { const a = new Uint8Array(8); crypto.getRandomValues(a); const c = Array.from(a, (x) => REC_ABC[x % REC_ABC.length]).join(''); return c.slice(0, 4) + '-' + c.slice(4); };
+const recNorm = (v) => String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+const recHash = (code, salt) => pinHash(recNorm(code), salt + ':rec');
+const hasRec = () => !!(S.set.pin && S.set.pin.r);
+// ग़लत PIN/कोड बार-बार: 5 ग़लत के बाद रुकना (1 मिनट, फिर दोगुना, ज़्यादा से ज़्यादा 1 घंटा)। फ़ोन बंद-चालू से भी नहीं हटता।
+const pinWait = () => { const f = S.set.pinFail; return f && f.until > Date.now() ? Math.ceil((f.until - Date.now()) / 1000) : 0; };
+const waitTxt = (sec) => (sec >= 60 ? L(`${Math.ceil(sec / 60)} मिनट बाद फिर कोशिश करें`, `Try again in ${Math.ceil(sec / 60)} min`) : L(`${sec} सेकंड बाद फिर कोशिश करें`, `Try again in ${sec} s`));
+async function pinBad() { const n = ((S.set.pinFail && S.set.pinFail.n) || 0) + 1; S.set.pinFail = { n, until: n >= 5 ? Date.now() + Math.min(3600, 60 * 2 ** (n - 5)) * 1000 : 0 }; await saveSet(); }
+async function pinGood() { if (S.set.pinFail) { delete S.set.pinFail; await saveSet(); } }
+async function pinClear() { delete S.set.pin; delete S.set.pinFail; LOCK.open = true; LOCK.staffExit = false; if (S.set.staff) S.set.staff.on = false; await saveSet(); }
 const staffOn = () => !!(S.set.onboarded && S.set.staff && S.set.staff.on);
 const locked = () => !!(S.set.onboarded && S.set.pin && S.set.pin.h && !LOCK.open && (!staffOn() || LOCK.staffExit));
 // स्टाफ़ मोड: उसी फ़ोन पर, मालिक के PIN से बाहर। स्टाफ़ बिक्री/उधार/जमा/बिल/नया ग्राहक लिख सके; रिपोर्ट, गल्ला, बदलना-हटाना, सेटिंग नहीं।
 const STAFF_OK = new Set(['khata', 'c', 'entry', 'bill', 'billnew', 'orders', 'o', 'onew', 'remlist', 'dorder', 'deliver', 'collect', 'dload']);
-const STAFF_NO_SHEET = new Set(['pin', 'shop', 'gst', 'loyal', 'fixed', 'opening', 'cashstart', 'stkset', 'stkin', 'pro', 'excel', 'dbk', 'gmv', 'stx', 'stxview', 'exp', 'item', 'srate', 'sup', 'cat', 'dcat', 'milkc', 'milkday', 'staff']);
+const STAFF_NO_SHEET = new Set(['pin', 'shop', 'gst', 'loyal', 'fixed', 'opening', 'cashstart', 'stkset', 'stkin', 'pro', 'excel', 'dbk', 'gmv', 'stx', 'stxview', 'exp', 'item', 'srate', 'sup', 'cat', 'dcat', 'milkc', 'milkday', 'staff', 'pincode']);
 const staffSheetNo = (s) => STAFF_NO_SHEET.has(s.type) || ((s.type === 'cust' || s.type === 'entry') && !!s.id);
-const staffActNo = (a) => /-del$/.test(a) || /^(backup|restore|demo-end|excel-open|rep-pdf|rep-share|pin-open|pin-off|set-mode|cust-edit)$/.test(a) || /^(cloud|drive|dbk)/.test(a);
+const staffActNo = (a) => /-del$/.test(a) || /^(backup|restore|demo-end|excel-open|rep-pdf|rep-share|pin-open|pin-off|pin-newcode|set-mode|cust-edit)$/.test(a) || /^(cloud|drive|dbk)/.test(a);
 const staffNoToast = () => toast(L('स्टाफ़ मोड में यह बंद है — मालिक PIN से खोलें', 'Not allowed in staff mode — owner can unlock with PIN'));
 function vStaffHome(blocked) {
   const t = (h, e, a, b) => `<a class="card" href="${h}" style="text-decoration:none;color:inherit;display:flex;flex-direction:column;gap:.2rem;padding:1rem"><span style="font-size:1.6rem">${e}</span><b>${a}</b><span class="sub">${b}</span></a>`;
@@ -1630,7 +1642,7 @@ function vLock() {
   return `<main class="screen no-tabs" style="gap:1rem;align-items:center;justify-content:center;min-height:100vh;text-align:center">
   <img src="icons/logo.svg" alt="" style="width:4.5rem;height:4.5rem;border-radius:1rem"><h1 class="h1" style="margin:0">${esc(shopName())}</h1><p class="muted" style="margin:0">${LOCK.staffExit ? L('स्टाफ़ मोड बंद करने के लिए मालिक का PIN डालें', 'Owner PIN to leave staff mode') : L('PIN डालें', 'Enter PIN')}</p>
   <div class="pin-dots" aria-label="${L('PIN', 'PIN')} ${LOCK.d.length}/4">${[0, 1, 2, 3].map((i) => `<span class="${LOCK.d.length > i ? 'on' : ''}"></span>`).join('')}</div>
-  ${LOCK.err ? `<p class="due" style="margin:0;font-weight:700">${esc(LOCK.err)}</p>` : ''}
+  ${LOCK.err || pinWait() ? `<p class="due" style="margin:0;font-weight:700">${esc(LOCK.err || waitTxt(pinWait()))}</p>` : ''}
   <div class="pin-pad">${['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', '⌫'].map((k) => (k === '' ? '<span></span>' : `<button data-act="pin-key" data-k="${k}" aria-label="${k === '⌫' ? L('मिटाएँ', 'Delete') : k}">${k}</button>`)).join('')}</div>
   <button class="btn small plain" data-act="pin-forgot">${L('PIN भूल गए?', 'Forgot PIN?')}</button>${LOCK.staffExit ? `<button class="btn small" data-act="staff-stay">${L('रद्द करें, स्टाफ़ मोड में रहें', 'Cancel, stay in staff mode')}</button>` : ''}</main>`;
 }
@@ -2353,17 +2365,28 @@ function renderSheet() {
     <form data-form="pin" style="display:flex;flex-direction:column;gap:.8rem"><div><label class="lbl" for="p1">${L('नया PIN (4 अंक)', 'New PIN (4 digits)')}</label><div class="field"><input id="p1" name="p1" type="password" inputmode="numeric" maxlength="4" autocomplete="new-password" data-autofocus></div></div>
     <div><label class="lbl" for="p2">${L('फिर से वही PIN', 'Repeat the PIN')}</label><div class="field"><input id="p2" name="p2" type="password" inputmode="numeric" maxlength="4" autocomplete="new-password"></div></div>
     <p class="due" data-err style="margin:0;font-weight:600"></p><button class="btn primary block" type="submit">${S.set.pin ? L('PIN बदलें', 'Change PIN') : L('PIN लगाएँ', 'Set PIN')}</button>
-    ${S.set.pin ? `<button class="btn block" type="button" data-act="pin-off" style="color:var(--due)">${L('PIN हटाएँ', 'Remove PIN')}</button>` : ''}</form>`;
+    ${S.set.pin ? `<button class="btn block" type="button" data-act="pin-newcode">🔑 ${hasRec() ? L('नया रिकवरी कोड बनाएँ (पुराना बंद)', 'New recovery code (old one stops)') : L('रिकवरी कोड बनाएँ — PIN भूलने पर काम आएगा', 'Make a recovery code for a forgotten PIN')}</button><button class="btn block" type="button" data-act="pin-off" style="color:var(--due)">${L('PIN हटाएँ', 'Remove PIN')}</button>` : ''}</form>`;
+  } else if (sh.type === 'pincode') {
+    body = `<h2 class="h2">🔑 ${L('मालिक का रिकवरी कोड', 'Owner recovery code')}</h2>
+    <p style="margin:0">${L('PIN भूल जाएँ तो यही कोड ऐप खोलेगा। इसे अभी कागज़ पर लिखकर घर पर रखें।', 'If you forget the PIN, this code opens the app. Write it on paper now and keep it at home.')}</p>
+    <div class="card" style="text-align:center;font-size:1.9rem;font-weight:800;letter-spacing:.15em;font-family:monospace" data-code>${esc(sh.code)}</div>
+    <p class="due" style="margin:0;font-weight:600">${L('स्टाफ़ को न दिखाएँ, फ़ोन में फ़ोटो या मैसेज न रखें। यह कोड दोबारा नहीं दिखेगा।', 'Do not show staff or keep a photo/message of it on this phone. It will not be shown again.')}</p>
+    <button class="btn primary block" data-act="sheet-close">${L('मैंने लिख लिया', 'I wrote it down')}</button>`;
   } else if (sh.type === 'staff') {
     body = `<h2 class="h2">👥 ${L('स्टाफ़ मोड', 'Staff mode')}</h2>
     <p style="margin:0">${L('दुकान पर काम करने वाले को फ़ोन देते समय चालू करें। स्टाफ़ बिक्री, उधार, जमा, बिल और नया ग्राहक लिख सकेगा।', 'Turn on before handing the phone to a helper. Staff can record sales, credit, payments, bills and add customers.')}</p>
     <div class="card" style="background:#FBF7EE"><b>${L('स्टाफ़ को नहीं दिखेगा', 'Hidden from staff')}</b><div class="sub" style="margin-top:.2rem">${L('रिपोर्ट, मुनाफ़ा, गल्ला, एंट्री बदलना या हटाना, सेटिंग, बैकअप, मोड।', 'Reports, profit, cash drawer, editing or deleting entries, settings, backup, mode.')}</div></div>
     <p class="sub" style="margin:0">${L('स्टाफ़ की हर एंट्री पर "स्टाफ़ ने लिखा" आएगा। वापस आने के लिए ऊपर "मालिक" दबाकर अपना PIN डालें।', 'Each staff entry is marked "by staff". To come back, tap "Owner" at the top and enter your PIN.')}</p>
-    ${S.set.pin ? `<button class="btn primary block" data-act="staff-on">${L('स्टाफ़ मोड चालू करें', 'Turn on staff mode')}</button>${CL.st ? '' : `<p class="sub" style="margin:0">${L('सलाह: क्लाउड बैकअप (Google) भी चालू रखें, ताकि PIN भूलने पर भी आप ही खोल सकें।', 'Tip: keep Google cloud backup on, so only you can unlock if you forget the PIN.')}</p>`}`
+    ${S.set.pin && !hasRec() ? `<p class="due" style="margin:0;font-weight:600">${L('पहले मालिक का रिकवरी कोड बनाएँ, ताकि PIN भूलने पर भी सिर्फ़ आप ही स्टाफ़ मोड खोल सकें।', 'First make an owner recovery code, so only you can leave staff mode if the PIN is forgotten.')}</p><button class="btn primary block" data-act="pin-newcode">🔑 ${L('रिकवरी कोड बनाएँ', 'Make recovery code')}</button>`
+      : S.set.pin ? `<button class="btn primary block" data-act="staff-on">${L('स्टाफ़ मोड चालू करें', 'Turn on staff mode')}</button>`
       : `<p class="due" style="margin:0;font-weight:600">${L('पहले मालिक का PIN लगाएँ, ताकि स्टाफ़ बाहर न निकल सके।', 'Set an owner PIN first, so staff cannot leave staff mode.')}</p><button class="btn primary block" data-act="pin-open">🔒 ${L('PIN लगाएँ', 'Set PIN')}</button>`}`;
   } else if (sh.type === 'pinforgot') {
-    body = `<h2 class="h2">${L('PIN भूल गए?', 'Forgot PIN?')}</h2>${CL.st ? `<p style="margin:0">${L('जिस Google खाते से बैकअप चालू है, उससे दोबारा लॉगिन करें — PIN हट जाएगा।', 'Log in again with your backup Google account to remove the PIN.')}</p><button class="btn primary block" data-act="pin-google">${ic('user', 20)} ${L('Google से लॉगिन', 'Log in with Google')}</button><p class="sub" style="margin:0;text-align:center">${L('या', 'or')}</p>` : ''}
-    ${staffOn() && CL.st ? '' : `<form data-form="pinphone" style="display:flex;flex-direction:column;gap:.8rem"><div><label class="lbl" for="ppv">${S.set.shop.phone ? L('दुकान का मोबाइल नंबर (जो सेटिंग में है)', 'Shop mobile number (as in settings)') : L('दुकान का पूरा नाम (जैसा सेटिंग में है)', 'Shop name exactly as in settings')}</label><div class="field"><input id="ppv" name="v" ${S.set.shop.phone ? 'inputmode="tel" maxlength="16"' : 'maxlength="60"'}></div></div>
+    const rec = hasRec(), gOk = CL.st && !(staffOn() && rec), wait = pinWait();
+    body = `<h2 class="h2">${L('PIN भूल गए?', 'Forgot PIN?')}</h2>${wait ? `<p class="due" style="margin:0;font-weight:600">${waitTxt(wait)}</p>` : ''}
+    ${rec ? `<form data-form="pinrec" style="display:flex;flex-direction:column;gap:.8rem"><div><label class="lbl" for="prc">${L('मालिक का रिकवरी कोड (जो PIN लगाते समय लिखा था)', 'Owner recovery code (written down when the PIN was set)')}</label><div class="field"><input id="prc" name="code" maxlength="12" autocapitalize="characters" autocomplete="off" placeholder="XXXX-XXXX"></div></div>
+    <p class="due" data-err style="margin:0;font-weight:600"></p><button class="btn primary block" type="submit">${L('PIN हटाएँ', 'Remove PIN')}</button></form>${staffOn() ? `<p class="sub" style="margin:0">${L('स्टाफ़ मोड में सिर्फ़ यही कोड चलता है।', 'In staff mode only this code works.')}</p>` : ''}${gOk ? `<p class="sub" style="margin:0;text-align:center">${L('या', 'or')}</p>` : ''}` : ''}
+    ${gOk ? `<p style="margin:0">${L('जिस Google खाते से बैकअप चालू है, उससे दोबारा लॉगिन करें — PIN हट जाएगा।', 'Log in again with your backup Google account to remove the PIN.')}</p><button class="btn ${rec ? '' : 'primary'} block" data-act="pin-google">${ic('user', 20)} ${L('Google से लॉगिन', 'Log in with Google')}</button>${rec ? '' : `<p class="sub" style="margin:0;text-align:center">${L('या', 'or')}</p>`}` : ''}
+    ${rec || (staffOn() && CL.st) ? '' : `<form data-form="pinphone" style="display:flex;flex-direction:column;gap:.8rem"><div><label class="lbl" for="ppv">${S.set.shop.phone ? L('दुकान का मोबाइल नंबर (जो सेटिंग में है)', 'Shop mobile number (as in settings)') : L('दुकान का पूरा नाम (जैसा सेटिंग में है)', 'Shop name exactly as in settings')}</label><div class="field"><input id="ppv" name="v" ${S.set.shop.phone ? 'inputmode="tel" maxlength="16"' : 'maxlength="60"'}></div></div>
     <p class="due" data-err style="margin:0;font-weight:600"></p><button class="btn block" type="submit">${L('PIN हटाएँ', 'Remove PIN')}</button></form>`}`;
   } else if (sh.type === 'excel') {
     body = `<h2 class="h2">📊 ${L('Excel फ़ाइल (CA के लिए)', 'Excel files (for your CA)')}</h2>
@@ -2754,12 +2777,23 @@ async function onSubmit0(ev) {
   if (kind === 'pin') {
     if (!/^\d{4}$/.test(d.p1 || '')) return formErr(f, L('4 अंक का PIN लिखें', 'Enter 4 digits'));
     if (d.p1 !== d.p2) return formErr(f, L('दोनों PIN एक जैसे नहीं', 'PINs do not match'));
-    const salt = db.newId(); S.set.pin = { s: salt, h: await pinHash(d.p1, salt) }; LOCK.open = true; await saveSet(); closeSheet(); render(); toast(L('✓ PIN लग गया', '✓ PIN set'));
+    const salt = db.newId(), old = S.set.pin, code = old && old.r ? '' : recNew();
+    S.set.pin = { s: salt, h: await pinHash(d.p1, salt), ...(old && old.r ? { r: old.r, rs: old.rs } : { r: await recHash(code, salt), rs: salt }) }; delete S.set.pinFail; LOCK.open = true; await saveSet();
+    await closeSheetWait(); render(); toast(L('✓ PIN लग गया', '✓ PIN set'));
+    if (code) openSheet({ type: 'pincode', code });
   }
   if (kind === 'pinphone') {
+    if (hasRec() || (staffOn() && CL.st)) return formErr(f, L('यह रास्ता बंद है — रिकवरी कोड डालें', 'Use your recovery code'));
+    if (pinWait()) return formErr(f, waitTxt(pinWait()));
     const v = (d.v || '').trim(), okv = S.set.shop.phone ? cleanPhone(v) === S.set.shop.phone : v.toLowerCase() === shopName().toLowerCase();
-    if (!okv) return formErr(f, L('मेल नहीं खाया', 'Does not match'));
-    delete S.set.pin; LOCK.open = true; LOCK.staffExit = false; if (S.set.staff) S.set.staff.on = false; await saveSet(); closeSheet(); render(); toast(L('PIN हटा दिया', 'PIN removed'));
+    if (!okv) { await pinBad(); return formErr(f, pinWait() ? waitTxt(pinWait()) : L('मेल नहीं खाया', 'Does not match')); }
+    await pinClear(); closeSheet(); render(); toast(L('PIN हटा दिया', 'PIN removed'));
+  }
+  if (kind === 'pinrec') {
+    if (!hasRec()) return;
+    if (pinWait()) return formErr(f, waitTxt(pinWait()));
+    if ((await recHash(d.code, S.set.pin.rs || S.set.pin.s)) !== S.set.pin.r) { await pinBad(); return formErr(f, pinWait() ? L('5 बार ग़लत। ', '5 wrong tries. ') + waitTxt(pinWait()) : L('कोड मेल नहीं खाया', 'Code does not match')); }
+    await pinClear(); closeSheet(); render(); toast(L('PIN हटा दिया — "और" में जाकर नया PIN लगाएँ', 'PIN removed — set a new one in More'));
   }
   if (kind === 'milkc') {
     const num = (v) => Number(String(v || '0').replace(',', '.')), am = num(d.am), pmv = num(d.pm), rate = toPaise(d.rate || '0');
@@ -3110,20 +3144,25 @@ const ACT = {
     if (k === '⌫') LOCK.d = LOCK.d.slice(0, -1); else if (LOCK.d.length < 4) LOCK.d += k;
     render();
     if (LOCK.d.length === 4) {
+      if (pinWait()) { LOCK.d = ''; LOCK.err = waitTxt(pinWait()); render(); return; }
       const h = await pinHash(LOCK.d, S.set.pin.s); LOCK.d = '';
-      if (h === S.set.pin.h) { LOCK.open = true; if (LOCK.staffExit) { LOCK.staffExit = false; S.set.staff = { ...(S.set.staff || {}), on: false }; await saveSet(); toast(L('स्टाफ़ मोड बंद, सब खुल गया', 'Staff mode off')); } } else { LOCK.err = L('ग़लत PIN', 'Wrong PIN'); if (navigator.vibrate) navigator.vibrate(200); }
+      if (h !== S.set.pin.h) { await pinBad(); if (pinWait()) LOCK.err = L('5 बार ग़लत PIN। ', '5 wrong tries. ') + waitTxt(pinWait()); }
+      else await pinGood();
+      if (h === S.set.pin.h) { LOCK.open = true; if (LOCK.staffExit) { LOCK.staffExit = false; S.set.staff = { ...(S.set.staff || {}), on: false }; await saveSet(); toast(L('स्टाफ़ मोड बंद, सब खुल गया', 'Staff mode off')); } } else { if (!LOCK.err) LOCK.err = L('ग़लत PIN', 'Wrong PIN'); if (navigator.vibrate) navigator.vibrate(200); }
       render();
     }
   },
   'pin-forgot': () => openSheet({ type: 'pinforgot' }),
+  'pin-newcode': async () => { if (!S.set.pin) return; const code = recNew(), rs = db.newId(); S.set.pin = { ...S.set.pin, r: await recHash(code, rs), rs }; await saveSet(); await closeSheetWait(); render(); openSheet({ type: 'pincode', code }); },
   'staff-open': () => openSheet({ type: 'staff' }),
-  'staff-on': async () => { if (!S.set.pin) return; S.set.staff = { ...(S.set.staff || {}), on: true }; LOCK.open = true; LOCK.staffExit = false; await saveSet(); await closeSheetWait(); go(homeRoute()); toast(L('स्टाफ़ मोड चालू', 'Staff mode on')); },
+  'staff-on': async () => { if (!S.set.pin || !hasRec()) return; S.set.staff = { ...(S.set.staff || {}), on: true }; LOCK.open = true; LOCK.staffExit = false; await saveSet(); await closeSheetWait(); go(homeRoute()); toast(L('स्टाफ़ मोड चालू', 'Staff mode on')); },
   'staff-exit': () => { if (!S.set.pin) { S.set.staff = { ...(S.set.staff || {}), on: false }; saveSet(); render(); return; } LOCK.staffExit = true; LOCK.open = false; LOCK.d = ''; LOCK.err = ''; render(); },
   'staff-stay': () => { LOCK.staffExit = false; LOCK.open = true; LOCK.d = ''; LOCK.err = ''; render(); },
   'dload-wa': () => shareText(dLoadText(route().q.get('d') || dLoadDay()), shopName()),
   'dload-print': async () => { const day = route().q.get('d') || dLoadDay(), R = loadSheet(S.drows.filter((x) => x.day === day), S.items, live(S.customers)); const rows = [...R.items.map((i) => [i.name, `${qn(i.qty)} ${i.unit || ''}`.trim(), true]), ...Object.entries(R.crates).filter(([, v]) => v).map(([co, v]) => [coName(co) + ' ' + L('कैरेट', 'crates'), String(v)]), ['', ''], ...R.shops.map((sh, i) => [`${i + 1}. ${sh.name}`, Object.values(sh.crates).reduce((a, b) => a + b, 0) ? Object.values(sh.crates).reduce((a, b) => a + b, 0) + ' ' + L('कैरेट', 'cr') : ''])]; btPrint(await prn.canvasBlob(prn.listCanvas({ title: L('लोडिंग शीट', 'Loading sheet'), sub: shopName() + ' · ' + dayAbs(day), rows }))); },
   'pin-google': async () => {
-    try { const u = await cloud.login(); if (u && CL.st && u.uid === CL.st.uid) { delete S.set.pin; LOCK.open = true; LOCK.staffExit = false; if (S.set.staff) S.set.staff.on = false; await saveSet(); closeSheet(); render(); toast(L('PIN हटा दिया', 'PIN removed')); } else toast(L('यह वही Google खाता नहीं है', 'Not the same Google account')); }
+    if (staffOn() && hasRec()) return toast(L('स्टाफ़ मोड में सिर्फ़ रिकवरी कोड चलता है', 'In staff mode only the recovery code works'));
+    try { const u = await cloud.login(); if (u && CL.st && u.uid === CL.st.uid) { await pinClear(); closeSheet(); render(); toast(L('PIN हटा दिया', 'PIN removed')); } else toast(L('यह वही Google खाता नहीं है', 'Not the same Google account')); }
     catch (e) { const m = cloudErr(e); if (m) toast(m); }
   },
   'app-share': () => waOpen('', L(`मैं अपनी दुकान का हिसाब "दुकानदार डायरी" ऐप में रखता हूँ — उधार खाता, बिल, गल्ला, ऑनलाइन ऑर्डर, सब हिंदी में 👍\nआप भी देखें: ${location.origin + location.pathname}`, `I run my shop's accounts on "Dukandar Diary" — credit, bills, cash, online orders. Try it: ${location.origin + location.pathname}`)),
