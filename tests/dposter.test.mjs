@@ -16,25 +16,32 @@ test('festival day gets the festival poster with a festival photo', () => {
   assert.match(p.photo.f, /^fest\//);
 });
 
-test('plain days rotate quote, item and weekday greeting', () => {
-  const kinds = [0, 1, 2].map((n) => dailyPlan({ key: next(plainDay, n), index: idx, top: items }).kind).sort();
-  assert.deepEqual(kinds, ['item', 'quote', 'week']);
+test('plain days rotate only quote and weekday greeting, even with items', () => {
+  const kinds = [0, 1].map((n) => dailyPlan({ key: next(plainDay, n), index: idx, top: items, items }).kind).sort();
+  assert.deepEqual(kinds, ['quote', 'week']);
 });
-
 test('no items and no own photos: only quote and weekday posters', () => {
-  for (let n = 0; n < 6; n++) assert.notEqual(dailyPlan({ key: next(plainDay, n), index: idx }).kind, 'item');
+  const kinds = new Set([0, 1, 2, 3].map((n) => dailyPlan({ key: next(plainDay, n), index: idx }).kind));
+  assert.deepEqual([...kinds].sort(), ['quote', 'week']);
 });
-
-test('item poster uses the item name, price and a matching photo', () => {
-  let p; for (let n = 0; n < 3; n++) { p = dailyPlan({ key: next(plainDay, n), index: idx, top: items }); if (p.kind === 'item') break; }
-  assert.equal(p.kind, 'item'); assert.ok(['काजू कतली', 'जलेबी'].includes(p.title)); assert.match(p.price, /₹/); assert.match(p.photo.f, /^sweets\//);
+test('automatic poster never shows a rate or price, for a whole year and every design', () => {
+  for (let n = 0; n < 366; n++) for (let v = 0; v < 3; v++) {
+    const p = dailyPlan({ key: next('2026-12-13', n), variant: v, index: idx, top: items, items, own: ['x1'] });
+    assert.equal(p.price, ''); assert.ok(['quote', 'week', 'greet'].includes(p.kind));
+    assert.doesNotMatch(p.title + ' ' + p.sub, /₹/);
+  }
 });
-
-test('own photos are used for the item poster', () => {
-  let p; for (let n = 0; n < 3; n++) { p = dailyPlan({ key: next(plainDay, n), index: idx, top: items, own: ['x1', 'x2'] }); if (p.kind === 'item') break; }
+test('special days and festivals come first on their day', () => {
+  for (const d of ['2026-12-23', '2027-01-26', '2027-01-14']) { const p = dailyPlan({ key: d, index: idx }); assert.equal(p.kind, 'greet'); assert.equal(p.title, FEST.find((f) => f.d === d).hi); }
+});
+test('price shows only when the shopkeeper adds it', () => {
+  assert.equal(dailyPlan({ key: plainDay, index: idx, price: '₹60/किलो' }).price, '₹60/किलो');
+  assert.equal(dailyPlan({ key: plainDay, index: idx }).price, '');
+});
+test('own photos are used for the weekday poster', () => {
+  let p; for (let n = 0; n < 2; n++) { p = dailyPlan({ key: next(plainDay, n), index: idx, own: ['x1', 'x2'] }); if (p.kind === 'week') break; }
   assert.equal(p.photo.src, 'own'); assert.ok(['x1', 'x2'].includes(p.photo.id));
 });
-
 test('same day gives the same poster; "another" changes it', () => {
   const a = dailyPlan({ key: plainDay, index: idx, top: items }), b = dailyPlan({ key: plainDay, index: idx, top: items });
   assert.deepEqual(a, b);

@@ -41,19 +41,19 @@ export function rotate(pool, n) { if (!pool || !pool.length) return null; const 
 
 /**
  * आज का पोस्टर।
- * o = { key: 'YYYY-MM-DD', variant: 0.., index: { cats: { morning: [{f}], ... } }, own: [id..], items: [{ id, name, rate, unit, per }], top: [item], en }
- * लौटाता है: { kind: 'quote'|'week'|'greet'|'item', tag, title, sub, by, fk, price, photo: { src: 'stock'|'own', f|id } | null }
+ * o = { key: 'YYYY-MM-DD', variant: 0.., index: { cats: { morning: [{f}], ... } }, own: [id..], price: 'दुकानदार की डाली कीमत (चाहें तो)', en }
+ * लौटाता है: { kind: 'quote'|'week'|'greet', tag, title, sub, by, fk, price, photo: { src: 'stock'|'own', f|id } | null }
  */
 export function dailyPlan(o) {
   const key = o.key, v = o.variant || 0, base = dayNo(key), en = !!o.en, L = (h, e) => (en ? e : h);
   const fest = festOn(key)[0], cats = (o.index && o.index.cats) || {}, own = o.own || [];
-  const top = (o.top && o.top.length ? o.top : o.items || []).filter((i) => i && i.name);
-  // बारी: सुविचार → आज की ख़ास (सामान/अपनी फ़ोटो) → दिन की शुभकामना; त्योहार के दिन पहले त्योहार
-  const slots = top.length || own.length ? ['quote', 'item', 'week'] : ['quote', 'week'];
+  // अपने-आप बनने वाले पोस्टर में रेट/कीमत कभी नहीं (दुकानदार चाहे तो ख़ुद डाल सकता है: o.price)।
+  // बारी: सुविचार → दिन की शुभकामना; त्योहार या ख़ास दिवस हो तो पहले वही
+  const slots = ['quote', 'week'];
   const order = fest ? ['greet', ...slots] : slots, start = fest ? 0 : base;
   const kind = order[(((start + v) % order.length) + order.length) % order.length];
   const turn = Math.floor(base / slots.length) + v; // उसी प्रकार की अगली फ़ोटो
-  const plan = { kind, tag: dateTxt(key, en), title: '', sub: '', by: '', fk: '', price: '', photo: null };
+  const plan = { kind, tag: dateTxt(key, en), title: '', sub: '', by: '', fk: '', price: o.price ? String(o.price) : '', photo: null };
   let pool = [];
   if (kind === 'greet') {
     plan.title = en ? fest.en : fest.hi; plan.sub = en ? `Warm wishes on ${fest.en}!` : greetFor(fest); plan.fk = fest.kind;
@@ -63,19 +63,11 @@ export function dailyPlan(o) {
     const q = QUOTES[((quoteIndex(key) + v) % QUOTES.length + QUOTES.length) % QUOTES.length];
     plan.title = L('सुप्रभात', 'Good morning'); plan.sub = q.t; plan.by = q.by;
     pool = (cats.morning || []).map((p) => ({ src: 'stock', f: p.f }));
-  } else if (kind === 'week') {
+  } else {
     const w = WEEK[new Date(key + 'T12:00:00').getDay()];
     plan.title = en ? w[1] : w[0]; plan.sub = en ? w[3] : w[2];
     pool = [...(cats.morning || []), ...(cats.fest || [])].map((p) => ({ src: 'stock', f: p.f }));
-  } else {
-    const it = top.length ? top[((turn % top.length) + top.length) % top.length] : null;
-    plan.tag = L('आज की ख़ास', "Today's special") + ' · ' + plan.tag;
-    plan.title = it ? it.name : L('ताज़ा और शुद्ध', 'Fresh and pure');
-    plan.sub = L('ताज़ा बना, शुद्ध और भरोसेमंद। आज ही ले जाइए!', 'Freshly made, pure and trusted. Get yours today!');
-    plan.price = it && it.priceTxt ? it.priceTxt : '';
-    const c = it ? itemCat(it.name) : shopCat(o.items);
-    pool = (cats[c] || []).map((p) => ({ src: 'stock', f: p.f }));
-    if (own.length) pool = own.map((id) => ({ src: 'own', id })); // अपनी फ़ोटो हों तो आज की ख़ास में वही
+    if (own.length) pool = own.map((id) => ({ src: 'own', id })); // दुकान की अपनी फ़ोटो हों तो दिन वाले पोस्टर में वही
   }
   if (!pool.length && own.length && kind !== 'greet') pool = own.map((id) => ({ src: 'own', id }));
   plan.photo = rotate(pool, turn + (kind === 'week' ? 3 : 0));

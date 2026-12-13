@@ -560,7 +560,7 @@ function drawScene(ctx, o, H) {
     ctx.restore();
     for (let i = 0; i < 70; i++) { ctx.globalAlpha = 0.2 + rnd() * 0.6; ctx.fillStyle = ac; ctx.beginPath(); ctx.arc(rnd() * W, rnd() * H * 0.62, 2 + rnd() * 5, 0, Math.PI * 2); ctx.fill(); }
     ctx.globalAlpha = 1;
-    for (let i = 0; i < 5; i++) { const x = 140 + i * 200, y = 1180; // दीये
+    for (let i = 0; i < 5; i++) { const x = 140 + i * 200, y = 1040; // दीये (बड़ी लाइन से ऊपर)
       ctx.fillStyle = '#B4541C'; ctx.beginPath(); ctx.ellipse(x, y, 62, 26, 0, 0, Math.PI); ctx.fill();
       const fl = ctx.createRadialGradient(x, y - 40, 2, x, y - 40, 60); fl.addColorStop(0, 'rgba(255,240,180,.95)'); fl.addColorStop(1, 'rgba(255,170,60,0)'); ctx.fillStyle = fl; ctx.beginPath(); ctx.arc(x, y - 40, 60, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = '#FFD45E'; ctx.beginPath(); ctx.ellipse(x, y - 30, 12, 26, 0, 0, Math.PI * 2); ctx.fill(); }

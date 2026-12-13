@@ -25,7 +25,7 @@ import { BILL_THEMES, LOGO_COLORS, LOGO_DESIGNS, defaultLetters, drawLogo, fonts
 import { festOn, upcoming, greetFor, QUOTES, quoteIndex } from './days.js';
 import { dailyPlan, PHOTO_BASE } from './dposter.js';
 
-const VERSION = '1.8.6';
+const VERSION = '1.8.7';
 const DEF = { lang: 'hi', mode: 'full', shop: { name: '', owner: '', phone: '', vpa: '', addr: '', fssai: '' }, large: false, demo: false, onboarded: false, wa: true, billTheme: 'maroon', welcome: 0, cash: null, cat: '' };
 const S = { brand: { logo: '', sign: '', logoCfg: null }, set: structuredClone(DEF), customers: [], entries: [], items: [], bills: [], expenses: [], days: [], orders: [], suppliers: [], stx: [], drows: [], ui: { q: '', tab: 'all' }, entry: null, bill: null, galla: {}, sheet: null, pickMode: 'full' };
 const $app = document.getElementById('app');
@@ -1216,24 +1216,23 @@ const repText = (m) => { const R = monthReport(m, S); return [`*${shopName()} �
 // ---------- स्टेटस पोस्टर ----------
 let POSTER = null;
 // रोज़ का पोस्टर: असली फ़ोटो (photos/poster) या अपनी फ़ोटो, हर दिन अपने-आप नया
-const DP = { key: '', sig: '', v: 0, url: '', blob: null, plan: null, busy: false, idx: null, own: null, title: null, sub: null, fail: '' };
+const DP = { key: '', sig: '', v: 0, url: '', blob: null, plan: null, busy: false, idx: null, own: null, title: null, sub: null, price: '', fail: '' };
 async function dpLoad() {
   if (!DP.idx) { try { const r = await fetch(PHOTO_BASE + 'index.json', { cache: 'no-cache' }); DP.idx = r.ok ? await r.json() : { cats: {} }; } catch (e) { DP.idx = { cats: {} }; } }
   if (!DP.own) DP.own = (await db.getKV('posterPhotos', [])) || [];
 }
-const dpTop = () => topItems(S.bills, S.items, 6).concat(liveItems()).filter((i, n, a) => a.findIndex((x) => x.id === i.id) === n).filter((i) => i.rate).slice(0, 8).map((i) => ({ id: i.id, name: i.name, priceTxt: rateTxt(i.rate, i.unit, i.per || 1) }));
 // दुकान का नाम, नंबर, पता, लोगो या भाषा बदले तो आज का पोस्टर दोबारा बने (पोस्टर पर पेमेंट QR नहीं जाता)
 function dpSig() { const sh = S.set.shop || {}; return [shopName(), sh.phone || '', sh.addr || '', (S.brand.logo || '').length, S.set.lang].join('|'); }
 function dpStale() { return !DP.url || DP.key !== todayKey() || DP.sig !== dpSig(); }
 async function dpMake(force) {
   const key = todayKey();
   if (DP.busy || (!force && !dpStale())) return;
-  if (DP.key !== key) { DP.v = 0; DP.title = null; DP.sub = null; }
+  if (DP.key !== key) { DP.v = 0; DP.title = null; DP.sub = null; DP.price = ''; }
   DP.busy = true;
   try {
     await dpLoad();
     const sig = dpSig();
-    const plan = dailyPlan({ key, variant: DP.v, index: DP.idx, own: DP.own.map((x) => x.id), top: dpTop(), items: liveItems(), en: S.set.lang === 'en' });
+    const plan = dailyPlan({ key, variant: DP.v, index: DP.idx, own: DP.own.map((x) => x.id), price: (DP.price || '').trim(), en: S.set.lang === 'en' });
     const photo = !plan.photo ? null : plan.photo.src === 'own' ? (DP.own.find((x) => x.id === plan.photo.id) || {}).d : PHOTO_BASE + plan.photo.f;
     const blob = await photoPoster({ ...plan, title: DP.title ?? plan.title, sub: DP.sub ?? plan.sub, by: DP.sub == null || DP.sub === plan.sub ? plan.by : '', photo, shop: { ...S.set.shop, name: shopName() }, logo: S.brand.logo, en: S.set.lang === 'en' });
     if (DP.url) URL.revokeObjectURL(DP.url);
@@ -1264,9 +1263,10 @@ function vDailyPoster(P) {
   <div class="card"><b>${L('लिखा हुआ बदलें', 'Change the text')}</b>
   <label class="field" style="margin-top:.5rem"><span class="muted">${L('बड़ी लाइन', 'Headline')}</span><input data-in="dpt" maxlength="40" value="${esc(DP.title ?? (DP.plan ? DP.plan.title : ''))}"></label>
   <label class="field" style="align-items:flex-start"><span class="muted" style="padding-top:.5rem">${L('संदेश', 'Message')}</span><textarea data-in="dps" rows="3" maxlength="160" style="flex:1;border:0;background:none;font:inherit;padding:.5rem 0">${esc(DP.sub ?? (DP.plan ? DP.plan.sub : ''))}</textarea></label>
+  <label class="field"><span class="muted">${L('कीमत (चाहें तो)', 'Price (optional)')}</span><input data-in="dpp" maxlength="24" placeholder="${L('जैसे ₹60/किलो', 'e.g. ₹60/kg')}" value="${esc(DP.price || '')}"></label>
   <button class="btn small block" data-act="dp-apply">${L('बदलाव लगाएँ', 'Apply changes')}</button></div>
   <div class="card"><div class="row between"><b>${L('अपनी फ़ोटो', 'Your own photos')}</b><span class="sub">${own.length}/8</span></div>
-  <p class="sub" style="margin:.3rem 0 .5rem">${L('दुकान या सामान की फ़ोटो डालें। "आज की ख़ास" वाले दिन पोस्टर में यही आएँगी।', 'Add photos of your shop or items. They are used on "today\'s special" days.')}</p>
+  <p class="sub" style="margin:.3rem 0 .5rem">${L('दुकान की फ़ोटो डालें। दिन वाले पोस्टर में यही आएँगी।', 'Add photos of your shop. They are used on the weekday posters.')}</p>
   <div class="chips" style="flex-wrap:wrap">${own.map((x) => `<span style="position:relative;display:inline-block"><img src="${x.d}" alt="" style="width:4rem;height:5.5rem;object-fit:cover;border-radius:8px"><button class="icon-btn plain" data-act="dp-own-del" data-id="${esc(x.id)}" aria-label="${L('हटाएँ', 'Remove')}" style="position:absolute;top:-.4rem;right:-.4rem;background:#fff;border-radius:50%;width:1.6rem;height:1.6rem;min-height:0">✕</button></span>`).join('')}
   ${own.length < 8 ? `<button class="btn small" data-act="dp-own-add">＋ ${L('फ़ोटो जोड़ें', 'Add photo')}</button>` : ''}</div></div>
   ${DP.idx && DP.idx.source ? `<p class="sub" style="margin:0;text-align:center">${L('फ़ोटो: Unsplash (मुफ़्त लाइसेंस)', 'Photos: Unsplash (free licence)')}</p>` : ''}</main>`;
@@ -3658,6 +3658,7 @@ document.addEventListener('input', (ev) => {
   if (k === 'pt') S.poster.title = ev.target.value;
   if (k === 'dpt') DP.title = ev.target.value;
   if (k === 'dps') DP.sub = ev.target.value;
+  if (k === 'dpp') DP.price = ev.target.value;
   if (k === 'pq') S.poster.qt = ev.target.value;
   if (k === 'onl-min' || k === 'onl-note') { S.set.online = { ...onl(), ...(k === 'onl-min' ? { min: toPaise(ev.target.value || '0') || 0 } : { note: ev.target.value.slice(0, 140) }) }; clearTimeout(ONL.sv); ONL.sv = setTimeout(() => { saveSet(); onlinePublish(true); }, 1500); }
   if (k === 'scn' && SC.rows) SC.rows[+ev.target.dataset.i].name = ev.target.value;
