@@ -28,12 +28,14 @@ test('WhatsApp बटन सीधे ग्राहक की चैट खो
   // बाकी हो और UPI ID हो: QR रसीद + संदेश एक ही शेयर में; बाकी न हो तो सीधी चैट
   assert.match(se, /qrSend = !!\(S\.set\.wa && c\.phone && after > 0 && payShort\(after\)\)/);
   assert.match(se, /if \(S\.set\.wa && c\.phone && !qrSend\) waOpen\(c\.phone, cap\)/);
-  assert.match(se, /rc = qrSend \|\|[^\n]*\n\s*if \(rc\) afterNav\(\(\) => openSheet\(\{ type: 'billimg', eid: e\.id, cap \}\)\)/);
+  // सेव होते ही: फ़ोटो कॉपी + चैट अपने आप; कॉपी न हो तो फ़ोटो वाली खिड़की
+  assert.match(se, /const auto = qrSend \? autoChat\(c\.phone, cap, \(\) => entryImg\(e, c, after\)\) : null/);
+  assert.match(se, /auto\.then\(\(ok\) => \{ if \(!ok\) openSheet\(\{ type: 'billimg', eid: e\.id, cap \}\)/);
 });
 
 test('वितरक: डिलीवरी पर बाकी हो तो बिल की QR फ़ोटो + संदेश साथ; फ़ोटो बटन में भी संदेश', () => {
   const dl = app.slice(app.indexOf("if (kind === 'dlv')"), app.indexOf("if (kind === 'opay')"));
-  assert.match(dl, /if \(dm && dm\.pl\) \{[^\n]*\n\s*S\.sheet = \{ type: 'billimg', did: nrow\.id, cap: dm\.t \}/);
+  assert.match(dl, /if \(dm && dm\.pl\) \{[^\n]*\n\s*autoChat\(sc\.phone, dm\.t, \(\) => dlvImg\(nrow\)\)\.then\(\(ok\) => \{ if \(!ok\) openSheet\(\{ type: 'billimg', did: nrow\.id, cap: dm\.t \}\)/);
   assert.match(app, /'dlv-img':[^\n]*cap: dlvMsg\(row, sc\)\.t/);
   assert.match(app, /'rem-img':[^\n]*cap: reminder\(c,/);
   assert.doesNotMatch(app, /link: payLink\(/); // संदेशों में लंबा लिंक नहीं
@@ -100,4 +102,10 @@ test('सीधी चैट: फ़ोटो क्लिपबोर्ड म
   assert.ok(cw > 0 && wo > cw, 'पहले फ़ोटो कॉपी, फिर चैट');
   assert.match(h, /new ClipboardItem\(\{ 'image\/png': BIMG\.blob \}\)/);
   assert.match(app, /data-act="billimg-chat"/); assert.match(app, /फ़ोटो \+ संदेश एक साथ/);
+});
+
+test('autoChat: पहले फ़ोटो क्लिपबोर्ड में (देर हो तो रुकता नहीं), फिर ग्राहक की चैट', () => {
+  const a = app.slice(app.indexOf('async function autoChat'), app.indexOf('async function billPreview'));
+  assert.ok(a.indexOf('clipboard.write(') > 0 && a.indexOf('waOpen(phone, cap)') > a.indexOf('clipboard.write('));
+  assert.match(a, /Promise\.race\(\[mk\(\), new Promise\(\(r\) => setTimeout\(\(\) => r\(null\), 2500\)\)\]\)/);
 });

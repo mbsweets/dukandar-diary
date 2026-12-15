@@ -26,7 +26,7 @@ import { BILL_THEMES, LOGO_COLORS, LOGO_DESIGNS, defaultLetters, drawLogo, fonts
 import { festOn, upcoming, greetFor, QUOTES, quoteIndex } from './days.js';
 import { dailyPlan, PHOTO_BASE } from './dposter.js';
 
-const VERSION = '1.8.10';
+const VERSION = '1.8.11';
 const DEF = { lang: 'hi', mode: 'full', shop: { name: '', owner: '', phone: '', vpa: '', addr: '', fssai: '' }, large: false, demo: false, onboarded: false, wa: true, billTheme: 'maroon', welcome: 0, cash: null, cat: '' };
 const S = { brand: { logo: '', sign: '', logoCfg: null }, set: structuredClone(DEF), customers: [], entries: [], items: [], bills: [], expenses: [], days: [], orders: [], suppliers: [], stx: [], drows: [], ui: { q: '', tab: 'all' }, entry: null, bill: null, galla: {}, sheet: null, pickMode: 'full' };
 const $app = document.getElementById('app');
@@ -772,6 +772,32 @@ const SAMPLE_BILL = () => ({ no: 101, at: new Date().toISOString(), pay: 'udhar'
   { name: L('चीनी', 'Sugar'), qty: 2, unit: 'kg', rate: 4600, per: 1 }, { name: L('सरसों तेल', 'Mustard oil'), qty: 1, unit: 'लीटर', rate: 17500, per: 1 },
   { name: L('बिस्कुट', 'Biscuits'), qty: 4, unit: 'पीस', rate: 1000, per: 1 }, { name: L('काजू', 'Cashew'), qty: 250, unit: 'ग्राम', rate: 10000, per: 100 }],
   get total() { return billTotal(this.lines); } });
+// रसीद (एंट्री) और डिलीवरी बिल की फ़ोटो: खिड़की और "सेव होते ही चैट" दोनों यहीं से
+function entryImg(e, rc, after) {
+  const theme = S.set.billTheme || 'maroon', now = after > 0 ? L('अब बाकी ', 'Now due ') + fmt(after) : after < 0 ? L('एडवांस जमा ', 'Advance ') + fmt(-after) : L('हिसाब साफ़ ✓', 'Settled ✓');
+  return remindImage({ shop: shopForImg(), cust: { name: rc.name }, head: `${L('रसीद', 'Receipt')} · ${rc.name} · ${dateLabel(e.at)}`, big: e.amt, age: `${e.kind === 'udhar' ? L('उधार लिखा', 'Credit') : L('✓ जमा किया', '✓ Paid')} · ${now}`,
+    qr: after > 0 ? qrFor(after, 'Khata ' + ascii(rc.name)) : null, noQr: after < 0 ? L(`आपका ${fmt(-after)} एडवांस जमा है`, `${fmt(-after)} advance with us`) : L('हिसाब साफ़ है ✓', 'All settled ✓'), foot: L('धन्यवाद 🙏', 'Thank you 🙏'), payee: S.set.shop.owner || shopName(), logo: S.brand.logo, theme, en: S.set.lang === 'en' });
+}
+function dlvImg(row) {
+  const dl = row.dlv, dc = cust(row.cid), P = payOf(dl), bal = account(entriesOf(dc.id)).bal, theme = S.set.billTheme || 'maroon', [, m, dd] = row.day.split('-');
+  const gross = dl.lines.reduce((t, l) => t + lineAmt(l), 0);
+  return billImage({ bill: { no: `${dd}/${m}`, at: dl.at, cid: dc.id, pay: 'udhar', lines: dl.lines, total: dl.amt, ...(dl.disc ? { sub: gross, disc: dl.disc } : {}) }, noLabel: L('तारीख़ ', 'Date '), paid: P.got,
+        extra: P.upiPend ? L(`UPI ${fmt(P.upiPend)} की जाँच बाकी`, `UPI ${fmt(P.upiPend)} being checked`) : '', shop: shopForImg(), cust: { name: dc.name, phone: dc.phone ? '+91 ' + dc.phone : '' }, bal,
+        qr: qrFor(bal, 'Bill ' + ascii(dc.name)), logo: S.brand.logo, sign: S.brand.sign, theme, en: S.set.lang === 'en' });
+}
+/** सेव होते ही: QR फ़ोटो क्लिपबोर्ड में, फिर ग्राहक की चैट संदेश के साथ खुलती है (कोई और टैप नहीं)। फ़ोटो कॉपी न हो तो false। */
+async function autoChat(phone, cap, mk) {
+  let ok = false;
+  try {
+    if (window.ClipboardItem && navigator.clipboard && navigator.clipboard.write) {
+      const blob = await Promise.race([mk(), new Promise((r) => setTimeout(() => r(null), 2500))]); // देर हो तो चैट रुके नहीं
+      if (blob && blob.type === 'image/png') { await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]); ok = true; }
+    }
+  } catch (e) { ok = false; }
+  waOpen(phone, cap);
+  toast(ok ? L('QR फ़ोटो कॉपी है — चैट में कीबोर्ड के क्लिपबोर्ड से चिपकाएँ', 'QR image copied — paste it in the chat from the keyboard clipboard') : L('चैट खुल गई — संदेश के लिंक में QR है', 'Chat opened — the link in the message has the QR'));
+  return ok;
+}
 async function billPreview() {
   const sh = S.sheet; if (!sh || sh.type !== 'billimg') return;
   if (sh.qamt) { // बिल/ऑर्डर का QR: रकम और QR वाली फ़ोटो (कच्चे upi:// टेक्स्ट की जगह)
@@ -795,9 +821,7 @@ async function billPreview() {
     if (BIMG.key === key && BIMG.url) { if (img) img.src = BIMG.url; return; }
     BIMG.key = key; BIMG.blob = null; if (img) img.style.opacity = '.35';
     try {
-      const now = after > 0 ? L('अब बाकी ', 'Now due ') + fmt(after) : after < 0 ? L('एडवांस जमा ', 'Advance ') + fmt(-after) : L('हिसाब साफ़ ✓', 'Settled ✓');
-      const blob = await remindImage({ shop: shopForImg(), cust: { name: rc.name }, head: `${L('रसीद', 'Receipt')} · ${rc.name} · ${dateLabel(e.at)}`, big: e.amt, age: `${e.kind === 'udhar' ? L('उधार लिखा', 'Credit') : L('✓ जमा किया', '✓ Paid')} · ${now}`,
-        qr: after > 0 ? qrFor(after, 'Khata ' + ascii(rc.name)) : null, noQr: after < 0 ? L(`आपका ${fmt(-after)} एडवांस जमा है`, `${fmt(-after)} advance with us`) : L('हिसाब साफ़ है ✓', 'All settled ✓'), foot: L('धन्यवाद 🙏', 'Thank you 🙏'), payee: S.set.shop.owner || shopName(), logo: S.brand.logo, theme, en: S.set.lang === 'en' });
+      const blob = await entryImg(e, rc, after);
       if (BIMG.key !== key) return;
       if (BIMG.url) URL.revokeObjectURL(BIMG.url);
       BIMG.blob = blob; BIMG.url = URL.createObjectURL(blob);
@@ -827,10 +851,7 @@ async function billPreview() {
     if (BIMG.key === key && BIMG.url) { if (img) img.src = BIMG.url; return; }
     BIMG.key = key; BIMG.blob = null; if (img) img.style.opacity = '.35';
     try {
-      const gross = dl.lines.reduce((t, l) => t + lineAmt(l), 0);
-      const blob = await billImage({ bill: { no: `${dd}/${m}`, at: dl.at, cid: dc.id, pay: 'udhar', lines: dl.lines, total: dl.amt, ...(dl.disc ? { sub: gross, disc: dl.disc } : {}) }, noLabel: L('तारीख़ ', 'Date '), paid: P.got,
-        extra: P.upiPend ? L(`UPI ${fmt(P.upiPend)} की जाँच बाकी`, `UPI ${fmt(P.upiPend)} being checked`) : '', shop: shopForImg(), cust: { name: dc.name, phone: dc.phone ? '+91 ' + dc.phone : '' }, bal,
-        qr: qrFor(bal, 'Bill ' + ascii(dc.name)), logo: S.brand.logo, sign: S.brand.sign, theme, en: S.set.lang === 'en' });
+      const blob = await dlvImg(row);
       if (BIMG.key !== key) return;
       if (BIMG.url) URL.revokeObjectURL(BIMG.url);
       BIMG.blob = blob; BIMG.url = URL.createObjectURL(blob);
@@ -838,7 +859,6 @@ async function billPreview() {
     } catch (e) { BIMG.key = ''; toast(L('फ़ोटो नहीं बन पाई', 'Could not make the image')); }
     return;
   }
-  const o = sh.oid && S.orders.find((x) => x.id === sh.oid), sc = sh.cid && cust(sh.cid);
   const theme = S.set.billTheme || 'maroon', key = `${sc ? 'c' + sc.id + entriesOf(sc.id).length + account(entriesOf(sc.id)).bal : sh.oid ? 'o' + sh.oid + oTotal(o) + oPaid(o) + o.items.filter((i) => i.done).length : sh.id || 'sample'}|${theme}|${S.set.lang}|${S.brand.logo.length}|${S.brand.sign.length}|${JSON.stringify(S.set.shop)}`;
   const img = $sheet.querySelector('#billprev');
   if (BIMG.key === key && BIMG.url) { if (img) img.src = BIMG.url; return; }
@@ -2591,14 +2611,17 @@ async function saveEntry() {
   const after = account(entriesOf(c.id)).bal + (e.kind === 'udhar' ? amt : -amt);
   const p = putEntry(e);
   const cap = entryText({ shop: shopName(), name: c.name.split(' ')[0], kind: e.kind, amt, after, lang: S.set.lang, link: payShort(after), app: APP_URL });
-  // बाकी हो और UPI ID हो: QR वाली रसीद और संदेश एक साथ (फ़ोटो + caption); वरना सीधे ग्राहक की WhatsApp चैट में संदेश
+  // बाकी हो और UPI ID हो: सेव होते ही ग्राहक की चैट संदेश के साथ खुलती है, QR रसीद की फ़ोटो कॉपी रहती है;
+  // फ़ोटो कॉपी न हो सके (पुराना फ़ोन) तो लौटने पर फ़ोटो वाली खिड़की। बाकी न हो तो सिर्फ़ संदेश।
   const qrSend = !!(S.set.wa && c.phone && after > 0 && payShort(after));
   if (S.set.wa && c.phone && !qrSend) waOpen(c.phone, cap);
+  const auto = qrSend ? autoChat(c.phone, cap, () => entryImg(e, c, after)) : null;
   await p;
   S.entry = null;
   toast(L('सेव हो गया', 'Saved') + ' · ' + fmt(amt));
-  const rc = qrSend || (!(S.set.wa && c.phone) && S.set.rcpt !== false);
+  const rc = !(S.set.wa && c.phone) && S.set.rcpt !== false;
   if (rc) afterNav(() => openSheet({ type: 'billimg', eid: e.id, cap }));
+  if (auto) auto.then((ok) => { if (!ok) openSheet({ type: 'billimg', eid: e.id, cap }); });
   if (NAV.length > 1 && NAV[NAV.length - 2] === '#/c/' + c.id) history.back(); else go('#/c/' + c.id, true);
 }
 // रास्ता बदलने के बाद कुछ खोलना (जैसे रसीद शीट)
@@ -2815,10 +2838,9 @@ async function onSubmit0(ev) {
       if (ch) await putCust({ ...sc, pr, updatedAt: now });
     }
     const dm = !prev.at && S.set.wa && sc.phone ? dlvMsg(nrow, sc) : null;
-    if (dm && dm.pl) { // बाकी है: बिल की QR फ़ोटो और संदेश एक साथ भेजने की खिड़की
-      S.sheet = { type: 'billimg', did: nrow.id, cap: dm.t }; renderSheet(); render(); toast(L('दिया ✓ · बिल भेजें', 'Delivered ✓ · send the bill')); return;
-    }
-    if (dm) waOpen(sc.phone, dm.t);
+    if (dm && dm.pl) { // बाकी है: दुकान की चैट संदेश के साथ खुलती है, बिल की QR फ़ोटो कॉपी रहती है; कॉपी न हो तो फ़ोटो वाली खिड़की
+      autoChat(sc.phone, dm.t, () => dlvImg(nrow)).then((ok) => { if (!ok) openSheet({ type: 'billimg', did: nrow.id, cap: dm.t }); });
+    } else if (dm) waOpen(sc.phone, dm.t);
     closeSheet(); render(); toast(L('दिया ✓', 'Delivered ✓') + (cash + (uok ? upi : 0) ? ' · ' + L('मिला ', 'got ') + fmt(cash + (uok ? upi : 0)) : '') + (upi && !uok ? ' · UPI ' + L('जाँच बाकी', 'to check') : ''));
   }
   if (kind === 'opay') {
