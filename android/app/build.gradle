@@ -7,10 +7,11 @@ android {
         applicationId 'io.github.mbsweets.dukandardiary'
         minSdk 24
         targetSdk 36
-        versionCode 3
-        versionName '1.8.8'
+        versionCode 4
+        versionName '1.8.12'
     }
     buildTypes { release { minifyEnabled false } }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
 }
-dependencies { implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.6.2' }
+dependencies { implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.6.2'
+    implementation 'androidx.core:core:1.13.1' }

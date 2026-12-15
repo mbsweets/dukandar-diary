@@ -1,7 +1,7 @@
 name: Android app for Play (unsigned .aab)
 on:
   push:
-    branches: [android/play]
+    branches: [android/play, android/native-share]
     paths: ['android/**', '.github/workflows/android.yml']
   workflow_dispatch:
 permissions:
