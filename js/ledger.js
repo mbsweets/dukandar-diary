@@ -107,7 +107,20 @@ export function payPageLink({ base, vpa, payee, paise, note, shop }) {
 }
 
 /** भुगतान पेज के लिंक को पढ़कर जाँचता है; ग़लत हो तो null। upi = UPI ऐप खोलने वाला लिंक। */
+/** छोटा भुगतान लिंक: https://…/pay?9608276093/upi/780 — सिर्फ़ UPI ID और रकम (WhatsApp में छोटा दिखे, दबने पर पेज रकम भरकर UPI ऐप खोले)। */
+export function shortPayLink({ base, vpa, paise }) {
+  const m = /^([A-Za-z0-9._-]{2,256})@([A-Za-z][A-Za-z0-9.-]{1,64})$/.exec(String(vpa || '').trim());
+  if (!m || !base || !(paise > 0)) return '';
+  return `${base}?${m[1]}/${m[2]}/${upiAmount(paise)}`;
+}
+/** ग्राहक के संदेश के नीचे: ऐप की लाइन (Play पर खुलने तक ऐप की वेबसाइट)। */
+export const APP_URL = 'https://mbsweets.github.io/dukandar-diary/';
+export const appLine = (lang = 'hi', url = APP_URL) => (lang === 'en' ? `📲 Get the Dukandar Diary app: ${url}` : `📲 दुकानदार डायरी ऐप डाउनलोड करें: ${url}`);
+const payLine = (link, lang) => (lang === 'en' ? `👉 Pay: ${link}` : `👉 पे करें: ${link}`);
+
 export function payParams(search) {
+  const sh = /^\??([A-Za-z0-9._-]{2,256})\/([A-Za-z][A-Za-z0-9.-]{1,64})\/(\d{1,7}(?:\.\d{1,2})?)$/.exec(search || '');
+  if (sh) search = '?' + new URLSearchParams({ pa: sh[1] + '@' + sh[2], am: sh[3] }).toString(); // छोटा लिंक
   const q = new URLSearchParams(search || ''), pa = (q.get('pa') || '').trim(), am = (q.get('am') || '').trim();
   if (!/^[A-Za-z0-9._-]{2,256}@[A-Za-z][A-Za-z0-9.-]{1,64}$/.test(pa)) return null;
   if (am && !/^\d{1,7}(\.\d{1,2})?$/.test(am)) return null;
@@ -138,29 +151,29 @@ export function khataUnpack(hash) {
 }
 
 /** विनम्र रिमाइंडर संदेश। */
-export function reminderText({ shop, name, bal, lang = 'hi', link = '' }) {
-  const amt = fmt(bal);
-  if (lang === 'en') {
-    return `Namaste ${name} ji, your balance of ${amt} is pending at ${shop}. Please pay when convenient.` + (link ? `\nPay here: ${link}` : '') + `\nThank you.`;
-  }
-  return `नमस्ते ${name} जी, ${shop} में आपका ${amt} बकाया है। सुविधा हो तो चुका दीजिए।` + (link ? `\nयहाँ से भेजें: ${link}` : '') + `\nधन्यवाद।`;
+export function reminderText({ shop, name, bal, lang = 'hi', link = '', app = '' }) {
+  const amt = fmt(bal), tail = (link ? `\n${payLine(link, lang)}` : '') + (lang === 'en' ? '\nThank you.' : '\nधन्यवाद।') + (link && app ? `\n\n${appLine(lang, app)}` : '');
+  if (lang === 'en') return `Namaste ${name} ji, your balance of ${amt} is pending at ${shop}. Please pay when convenient.` + tail;
+  return `नमस्ते ${name} जी, ${shop} में आपका ${amt} बकाया है। सुविधा हो तो चुका दीजिए।` + tail;
 }
 
 /** QR फ़ोटो के साथ जाने वाला संदेश: रकम और UPI ID, पर कच्चा upi:// लिंक नहीं (WhatsApp में वह दबता नहीं)। */
-export function qrCaption({ shop, paise, vpa, lang = 'hi' }) {
-  return lang === 'en'
+export function qrCaption({ shop, paise, vpa, lang = 'hi', link = '', app = '' }) {
+  const tail = (link ? `\n${payLine(link, lang)}` : '') + (link && app ? `\n\n${appLine(lang, app)}` : '');
+  return (lang === 'en'
     ? `${shop}\nPayment: ${fmt(paise)}\nScan the QR in the photo with any UPI app.${vpa ? `\nUPI ID: ${vpa}` : ''}`
-    : `${shop}\nभुगतान: ${fmt(paise)}\nफ़ोटो वाला QR किसी भी UPI ऐप से स्कैन करें।${vpa ? `\nUPI ID: ${vpa}` : ''}`;
+    : `${shop}\nभुगतान: ${fmt(paise)}\nफ़ोटो वाला QR किसी भी UPI ऐप से स्कैन करें।${vpa ? `\nUPI ID: ${vpa}` : ''}`) + tail;
 }
 
 /** हर एंट्री के बाद ग्राहक को जाने वाला छोटा संदेश। */
-export function entryText({ shop, name, kind, amt, after, lang = 'hi', link = '' }) {
+export function entryText({ shop, name, kind, amt, after, lang = 'hi', link = '', app = '' }) {
+  const pay = link && after > 0, tail = pay ? `\n${payLine(link, lang)}` + (lang === 'en' ? '\nThank you.' : '\nधन्यवाद।') + (app ? `\n\n${appLine(lang, app)}` : '') : '';
   if (lang === 'en') {
-    return `${shop}: ${kind === 'udhar' ? 'Credit given' : 'Payment received'} ${fmt(amt)}. Balance now ${after > 0 ? fmt(after) + ' due' : after < 0 ? fmt(-after) + ' advance' : 'settled'}. — ${name}` + (link && after > 0 ? `\nPay here: ${link}` : '');
+    return `${shop}: ${kind === 'udhar' ? 'Credit given' : 'Payment received'} ${fmt(amt)}. Balance now ${after > 0 ? fmt(after) + ' due' : after < 0 ? fmt(-after) + ' advance' : 'settled'}. — ${name}` + tail;
   }
   const what = kind === 'udhar' ? `${fmt(amt)} का उधार लिखा गया` : `${fmt(amt)} जमा हो गए`;
   const now = after > 0 ? `अब बाकी ${fmt(after)}` : after < 0 ? `आपका ${fmt(-after)} एडवांस जमा है` : 'हिसाब बराबर';
-  return `नमस्ते ${name} जी, ${shop} में आज ${what}। ${now}।` + (link && after > 0 ? `\nयहाँ से भेजें: ${link}\nधन्यवाद।` : ' धन्यवाद।');
+  return `नमस्ते ${name} जी, ${shop} में आज ${what}। ${now}।` + (pay ? tail : ' धन्यवाद।');
 }
 
 /** भारतीय मोबाइल नंबर: 10 अंक, 6–9 से शुरू (+91 / 0 हटाकर)। */

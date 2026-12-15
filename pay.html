@@ -43,7 +43,7 @@ if (K) {
   document.querySelector('.top').append(s1);
 }
 if (P && (!K || K.b > 0)) {
-  if (!K) { document.getElementById('who').textContent = P.sn || P.pn || P.pa; document.getElementById('amt').textContent = P.am ? '₹' + P.am : ''; }
+  if (!K) { document.getElementById('who').textContent = P.sn || P.pn || 'भुगतान करें'; document.getElementById('amt').textContent = P.am ? '₹' + P.am : ''; }
   const q = el('div', 'qr'); q.innerHTML = qrSvg(P.upi); card.append(q);
   card.append(el('div', 'vpa', 'UPI ID: ' + P.pa));
   const go = el('a', 'btn go', 'UPI ऐप से पैसे भेजें'); go.href = P.upi; card.append(go);

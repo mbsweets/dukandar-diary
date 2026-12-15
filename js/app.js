@@ -1,6 +1,6 @@
 import * as db from './store.js';
 import { toPaise, fmt } from './money.js';
-import { summary, account, timeline, filterRows, reminderText, entryText, cleanPhone, live, upiLink, qrCaption, payPageLink, khataPack } from './ledger.js';
+import { summary, account, timeline, filterRows, reminderText, entryText, cleanPhone, live, upiLink, qrCaption, payPageLink, khataPack, shortPayLink, APP_URL, appLine } from './ledger.js';
 import { qrSvg } from './qr.js';
 import * as cloud from './cloud.js';
 import { GST_RATES, GSTIN_RE, gstCalc, gstMonth, csv, rup, half } from './gst.js';
@@ -26,7 +26,7 @@ import { BILL_THEMES, LOGO_COLORS, LOGO_DESIGNS, defaultLetters, drawLogo, fonts
 import { festOn, upcoming, greetFor, QUOTES, quoteIndex } from './days.js';
 import { dailyPlan, PHOTO_BASE } from './dposter.js';
 
-const VERSION = '1.8.9';
+const VERSION = '1.8.10';
 const DEF = { lang: 'hi', mode: 'full', shop: { name: '', owner: '', phone: '', vpa: '', addr: '', fssai: '' }, large: false, demo: false, onboarded: false, wa: true, billTheme: 'maroon', welcome: 0, cash: null, cat: '' };
 const S = { brand: { logo: '', sign: '', logoCfg: null }, set: structuredClone(DEF), customers: [], entries: [], items: [], bills: [], expenses: [], days: [], orders: [], suppliers: [], stx: [], drows: [], ui: { q: '', tab: 'all' }, entry: null, bill: null, galla: {}, sheet: null, pickMode: 'full' };
 const $app = document.getElementById('app');
@@ -132,6 +132,12 @@ const ascii = (t) => { const x = String(t || '').replace(/[^\x20-\x7E]/g, '').re
 const upiFor = (paise, note) => (S.set.shop.vpa ? upiLink({ vpa: S.set.shop.vpa, payee: ascii(shopName()), paise, note: ascii(note) }) : '');
 // भुगतान पेज: ऐप जिस साइट से चल रहा है वहीं का pay.html (APK या लोकल में चलने पर live साइट वाला)
 const PAY_PAGE = location.protocol === 'https:' && !/^(localhost|127\.)/.test(location.hostname) ? new URL('pay.html', location.href).href : 'https://mbsweets.github.io/dukandar-diary/pay.html';
+// संदेशों के लिए छोटा लिंक: …/pay?UPI-ID/रकम (pay.html बिना .html के खुलता है)
+const payShort = (paise) => (S.set.shop.vpa && paise > 0 ? shortPayLink({ base: PAY_PAGE.replace(/\.html$/, ''), vpa: S.set.shop.vpa, paise }) : '');
+// वितरक का डिलीवरी संदेश: बाकी हो तो छोटा पे लिंक और ऐप की लाइन
+const dlvMsg = (row, sc) => { const bal = account(entriesOf(sc.id)).bal, pl = payShort(bal); return { pl, t: delivText(row, S.items, { sc, shop: shopName(), name: sc.name, bal, day: row.day }) + (pl ? `\n\n${L('👉 पे करें: ', '👉 Pay: ')}${pl}\n\n${appLine(S.set.lang)}` : '') }; };
+// फ़ोटो वाली खिड़की किस ग्राहक की है (सीधी चैट के लिए)
+const sheetCust = (sh) => (sh.eid ? cust((S.entries.find((x) => x.id === sh.eid) || {}).cid) : sh.rcid ? cust(sh.rcid) : sh.did ? cust((S.drows.find((x) => x.id === sh.did) || {}).cid) : null);
 const payLink = (paise, note) => (S.set.shop.vpa && paise > 0 ? payPageLink({ base: PAY_PAGE, vpa: S.set.shop.vpa, payee: ascii(shopName()), paise, note: ascii(note), shop: shopName() }) : '');
 const qrFor = (paise, note) => (S.set.shop.vpa && paise > 0 ? { link: upiFor(paise, note), amt: paise, vpa: S.set.shop.vpa } : null);
 const PM3 = [['cash', () => L('💵 काउंटर', '💵 Counter')], ['up', () => L('🔝 ऊपर गल्ला', '🔝 Kept-aside')], ['upi', () => '📱 UPI']];
@@ -479,7 +485,7 @@ function vRemList() {
   <div class="list">${rows}</div>${next ? `<button class="btn primary block" data-act="rl-next" style="background:#25A162;border-color:#25A162">${L('अगला', 'Next')}: ${esc(next.c.name)} ${L('को भेजें', '')} →</button>` : `<div class="card got" style="text-align:center;font-weight:700">✓ ${L2.some((x) => !x.c.phone && !sent.includes(x.c.id)) ? L('नंबर वाले सबको भेज दिया। बाकी का नंबर ग्राहक पेज पर जोड़ें।', 'Sent to everyone with a number. Add numbers for the rest.') : L('आज के सब रिमाइंडर भेज दिए', 'All reminders sent today')}</div>`}` : `<div class="card empty">${L('किसी का कुछ बाकी नहीं 🎉', 'Nobody owes anything 🎉')}</div>`}</main>`;
 }
 function reminder(c, bal) {
-  return reminderText({ shop: shopName(), name: c.name.split(' ')[0], bal, lang: S.set.lang, link: payLink(bal, 'Khata ' + c.name) });
+  return reminderText({ shop: shopName(), name: c.name.split(' ')[0], bal, lang: S.set.lang, link: payShort(bal), app: APP_URL });
 }
 
 function vEntry(r) {
@@ -2269,7 +2275,8 @@ function renderSheet() {
     ${sh.cid ? `<button class="btn small plain" data-act="stmt-share" style="align-self:center">${L('टेक्स्ट में भेजें', 'Send as text')}</button>` : ''}
     ${(sh.did || sh.rcid) && !S.set.shop.vpa ? `<p class="sub" style="margin:0;text-align:center">${L('फ़ोटो पर QR के लिए सेटिंग में अपनी UPI ID भरें।', 'Add your UPI ID in settings to show a QR on the image.')}</p>` : ''}
     ${sh.cap ? `<div class="card sand" style="margin:0"><div class="sub" style="font-weight:700">${L('फ़ोटो के साथ यह संदेश जाएगा', 'This message goes with the photo')}</div><div style="font-size:.9rem;white-space:pre-line">${esc(sh.cap)}</div></div><p class="sub" style="margin:0;text-align:center">${L('भेजें दबाकर WhatsApp चुनें, फिर ग्राहक की चैट चुनें।', 'Tap Send, pick WhatsApp, then pick the customer chat.')}</p>` : ''}
-    ${sh.eid ? `<button class="btn primary block" data-act="billimg-send" style="background:#25A162;border-color:#25A162">${ic('wa', 20)} ${L('WhatsApp पर रसीद भेजें', 'Send receipt on WhatsApp')}</button><button class="btn block" data-act="sheet-close">${L('बाद में', 'Later')}</button><div class="row between" style="padding:0 .2rem"><span style="font-weight:600;color:#3D4352">${L('हर एंट्री के बाद रसीद पूछें', 'Offer a receipt after each entry')}</span><button class="toggle ${S.set.rcpt !== false ? 'on' : ''}" data-act="rcpt-toggle" aria-pressed="${S.set.rcpt !== false}" aria-label="${L('रसीद पूछें', 'Offer receipt')}"></button></div>` : sh.id || sh.oid || sh.cid || sh.did || sh.rcid || sh.qamt ? `<button class="btn primary block" data-act="billimg-send">${ic('wa', 20)} ${L('भेजें — WhatsApp या कोई भी ऐप', 'Send — WhatsApp or any app')}</button>` : `<a class="btn block" href="#/brand" data-act="sheet-go">${L('लोगो / सिग्नेचर बदलें', 'Change logo / signature')}</a>`}`;
+    ${(() => { const sc = sh.cap && sheetCust(sh); return sc && sc.phone ? `<button class="btn primary block" data-act="billimg-chat" style="background:#25A162;border-color:#25A162">${ic('wa', 20)} ${L(`सीधे ${sc.name.split(' ')[0]} की चैट में भेजें`, `Send in ${sc.name.split(' ')[0]}'s chat`)}</button><p class="sub" style="margin:0;text-align:center">${L('चैट खुलेगी, संदेश लिखा मिलेगा; फ़ोटो कॉपी रहेगी, कीबोर्ड के क्लिपबोर्ड से चिपकाकर भेजें', 'Chat opens with the message; the image is copied, paste it from the keyboard clipboard')}</p>` : ''; })()}
+    ${sh.eid ? `<button class="btn ${sh.cap && (sheetCust(sh) || {}).phone ? '' : 'primary'} block" data-act="billimg-send" style="${sh.cap && (sheetCust(sh) || {}).phone ? '' : 'background:#25A162;border-color:#25A162'}">${ic('wa', 20)} ${sh.cap && (sheetCust(sh) || {}).phone ? L('फ़ोटो + संदेश एक साथ (WhatsApp में चैट चुनें)', 'Image + message together (pick the chat)') : L('WhatsApp पर रसीद भेजें', 'Send receipt on WhatsApp')}</button><button class="btn block" data-act="sheet-close">${L('बाद में', 'Later')}</button><div class="row between" style="padding:0 .2rem"><span style="font-weight:600;color:#3D4352">${L('हर एंट्री के बाद रसीद पूछें', 'Offer a receipt after each entry')}</span><button class="toggle ${S.set.rcpt !== false ? 'on' : ''}" data-act="rcpt-toggle" aria-pressed="${S.set.rcpt !== false}" aria-label="${L('रसीद पूछें', 'Offer receipt')}"></button></div>` : sh.id || sh.oid || sh.cid || sh.did || sh.rcid || sh.qamt ? `<button class="btn ${sh.cap && (sheetCust(sh) || {}).phone ? '' : 'primary'} block" data-act="billimg-send">${ic('wa', 20)} ${sh.cap && (sheetCust(sh) || {}).phone ? L('फ़ोटो + संदेश एक साथ (WhatsApp में चैट चुनें)', 'Image + message together (pick the chat)') : L('भेजें — WhatsApp या कोई भी ऐप', 'Send — WhatsApp or any app')}</button>` : `<a class="btn block" href="#/brand" data-act="sheet-go">${L('लोगो / सिग्नेचर बदलें', 'Change logo / signature')}</a>`}`;
   } else if (sh.type === 'co') {
     const c = sh.id ? cosList().find((x) => x.id === sh.id) : { name: '', pack: 'crate', phone: '' };
     body = `<h2 class="h2">${sh.id ? L('कंपनी बदलें', 'Edit company') : L('नई कंपनी', 'New company')}</h2><form data-form="co" style="display:flex;flex-direction:column;gap:.8rem">
@@ -2583,13 +2590,15 @@ async function saveEntry() {
   const e = { id: db.newId(), cid: c.id, kind: E.kind, amt, note: E.note.trim(), at, createdAt: now.toISOString(), ...(E.kind === 'jama' ? { mode: E.mode || 'cash' } : {}), ...(staffOn() ? { by: 'staff' } : {}) };
   const after = account(entriesOf(c.id)).bal + (e.kind === 'udhar' ? amt : -amt);
   const p = putEntry(e);
-  // सीधे ग्राहक की WhatsApp चैट; बाकी हो तो संदेश में भुगतान पेज (QR) का लिंक
-  if (S.set.wa && c.phone) waOpen(c.phone, entryText({ shop: shopName(), name: c.name.split(' ')[0], kind: e.kind, amt, after, lang: S.set.lang, link: payLink(after, 'Khata ' + c.name) }));
+  const cap = entryText({ shop: shopName(), name: c.name.split(' ')[0], kind: e.kind, amt, after, lang: S.set.lang, link: payShort(after), app: APP_URL });
+  // बाकी हो और UPI ID हो: QR वाली रसीद और संदेश एक साथ (फ़ोटो + caption); वरना सीधे ग्राहक की WhatsApp चैट में संदेश
+  const qrSend = !!(S.set.wa && c.phone && after > 0 && payShort(after));
+  if (S.set.wa && c.phone && !qrSend) waOpen(c.phone, cap);
   await p;
   S.entry = null;
   toast(L('सेव हो गया', 'Saved') + ' · ' + fmt(amt));
-  const rc = !(S.set.wa && c.phone) && S.set.rcpt !== false;
-  if (rc) afterNav(() => openSheet({ type: 'billimg', eid: e.id, cap: entryText({ shop: shopName(), name: c.name.split(' ')[0], kind: e.kind, amt, after, lang: S.set.lang, link: payLink(after, 'Khata ' + c.name) }) }));
+  const rc = qrSend || (!(S.set.wa && c.phone) && S.set.rcpt !== false);
+  if (rc) afterNav(() => openSheet({ type: 'billimg', eid: e.id, cap }));
   if (NAV.length > 1 && NAV[NAV.length - 2] === '#/c/' + c.id) history.back(); else go('#/c/' + c.id, true);
 }
 // रास्ता बदलने के बाद कुछ खोलना (जैसे रसीद शीट)
@@ -2805,7 +2814,11 @@ async function onSubmit0(ev) {
         if (l.rate === b) { if (l.iid in pr) { delete pr[l.iid]; ch = true; } } else if (pr[l.iid] !== l.rate) { pr[l.iid] = l.rate; ch = true; } }
       if (ch) await putCust({ ...sc, pr, updatedAt: now });
     }
-    if (!prev.at && S.set.wa && sc.phone) waOpen(sc.phone, delivText(nrow, S.items, { sc, shop: shopName(), name: sc.name, bal: account(entriesOf(sc.id)).bal, day: row.day }));
+    const dm = !prev.at && S.set.wa && sc.phone ? dlvMsg(nrow, sc) : null;
+    if (dm && dm.pl) { // बाकी है: बिल की QR फ़ोटो और संदेश एक साथ भेजने की खिड़की
+      S.sheet = { type: 'billimg', did: nrow.id, cap: dm.t }; renderSheet(); render(); toast(L('दिया ✓ · बिल भेजें', 'Delivered ✓ · send the bill')); return;
+    }
+    if (dm) waOpen(sc.phone, dm.t);
     closeSheet(); render(); toast(L('दिया ✓', 'Delivered ✓') + (cash + (uok ? upi : 0) ? ' · ' + L('मिला ', 'got ') + fmt(cash + (uok ? upi : 0)) : '') + (upi && !uok ? ' · UPI ' + L('जाँच बाकी', 'to check') : ''));
   }
   if (kind === 'opay') {
@@ -3114,7 +3127,7 @@ const ACT = {
   mic: () => startMic(),
   'wa-toggle': async () => { S.set.wa = !S.set.wa; await saveSet(); render(); },
   'rcpt-toggle': async () => { S.set.rcpt = S.set.rcpt === false; await saveSet(); renderSheet(); },
-  'ent-rcpt': async () => { const e = S.entries.find((x) => x.id === S.sheet.id), c = e && cust(e.cid); if (!c) return; const t = timeline(entriesOf(c.id)).find((x) => x.id === e.id), after = t ? t.after : 0; S.sheet = { type: 'billimg', eid: e.id, cap: entryText({ shop: shopName(), name: c.name.split(' ')[0], kind: e.kind, amt: e.amt, after, lang: S.set.lang, link: payLink(after, 'Khata ' + c.name) }) }; renderSheet(); },
+  'ent-rcpt': async () => { const e = S.entries.find((x) => x.id === S.sheet.id), c = e && cust(e.cid); if (!c) return; const t = timeline(entriesOf(c.id)).find((x) => x.id === e.id), after = t ? t.after : 0; S.sheet = { type: 'billimg', eid: e.id, cap: entryText({ shop: shopName(), name: c.name.split(' ')[0], kind: e.kind, amt: e.amt, after, lang: S.set.lang, link: payShort(after), app: APP_URL }) }; renderSheet(); },
   'khata-link': () => { const c = cust(route().id); if (!c) return; const link = khataLink(c), txt = L(`नमस्ते ${c.name.split(' ')[0]} जी, ${shopName()} में आपका पूरा हिसाब यहाँ देखें:\n${link}\nधन्यवाद।`, `Hi ${c.name.split(' ')[0]}, see your full account at ${shopName()}:\n${link}`); if (c.phone) waOpen(c.phone, txt); else shareText(txt, shopName()); },
   'rl-send': (t) => rlSend(t.dataset.id),
   'rl-next': () => { const n = rlList().find((r) => !rlSent().includes(r.c.id) && r.c.phone); if (n) rlSend(n.c.id); },
@@ -3167,7 +3180,7 @@ const ACT = {
   'bill-theme': async (t) => { S.set.billTheme = t.dataset.k; await saveSet(); render(); },
   'bill-sample': () => openSheet({ type: 'billimg' }),
   'bill-photo': () => openSheet({ type: 'billimg', id: S.sheet.id }),
-  'dlv-img': () => openSheet({ type: 'billimg', did: S.sheet.id }),
+  'dlv-img': () => { const row = S.drows.find((x) => x.id === S.sheet.id), sc = row && cust(row.cid); openSheet({ type: 'billimg', did: S.sheet.id, ...(sc ? { cap: dlvMsg(row, sc).t } : {}) }); },
   'billimg-send': async () => {
     if (!BIMG.blob) { toast(L('फ़ोटो बन रही है, एक पल…', 'Preparing image…')); return; }
     const sh = S.sheet, no = sh.eid ? (cust((S.entries.find((x) => x.id === sh.eid) || {}).cid) || { name: '' }).name.replace(/\s+/g, '-') : sh.qamt ? String(sh.qamt / 100) : sh.rcid ? (cust(sh.rcid).name || '').replace(/\s+/g, '-') : sh.did ? sh.did.replace(/[^0-9a-z-]/gi, '-') : sh.cid ? (cust(sh.cid).name || '').replace(/\s+/g, '-') : sh.oid ? S.orders.find((x) => x.id === sh.oid).no : S.bills.find((x) => x.id === sh.id).no;
@@ -3176,6 +3189,14 @@ const ACT = {
       if (sh.cap) { try { await navigator.clipboard.writeText(sh.cap); } catch (e) { /* कॉपी न हो तो भी फ़ोटो तो है */ } }
       toast(sh.cap ? L('फ़ोटो डाउनलोड हो गई, संदेश कॉपी हो गया — WhatsApp में फ़ोटो जोड़कर भेजें', 'Image downloaded, message copied — attach the image in WhatsApp') : L('फ़ोटो डाउनलोड हो गई — WhatsApp में भेज दें', 'Image downloaded — send it on WhatsApp'));
     }
+  },
+  'billimg-chat': async () => { // सीधे ग्राहक की चैट: फ़ोटो क्लिपबोर्ड में, संदेश wa.me से (वेब ऐप फ़ोटो को किसी एक चैट में सीधे नहीं भेज सकता)
+    if (!BIMG.blob) { toast(L('फ़ोटो बन रही है, एक पल…', 'Preparing image…')); return; }
+    const sh = S.sheet, sc = sheetCust(sh); if (!sc || !sc.phone) return;
+    let ok = false;
+    try { if (window.ClipboardItem && navigator.clipboard && navigator.clipboard.write && BIMG.blob.type === 'image/png') { await navigator.clipboard.write([new ClipboardItem({ 'image/png': BIMG.blob })]); ok = true; } } catch (e) { ok = false; }
+    waOpen(sc.phone, sh.cap || '');
+    toast(ok ? L('फ़ोटो कॉपी हो गई — चैट में कीबोर्ड के क्लिपबोर्ड से फ़ोटो चिपकाएँ', 'Image copied — paste it in the chat from the keyboard clipboard') : L('फ़ोटो कॉपी नहीं हो पाई — "एक साथ" वाला बटन दबाएँ', 'Could not copy the image — use the "together" button'));
   },
   'sheet-go': (t, ev) => { ev.preventDefault(); closeSheetGo(t.getAttribute('href')); },
   wgo: (t, ev) => { ev.preventDefault(); go(t.getAttribute('href'), true); },
@@ -3518,18 +3539,18 @@ const ACT = {
   'gmv': (t) => openSheet({ type: 'gmv', id: t.dataset.id, k: t.dataset.k }),
   'dlv-open': (t) => { const sh = { type: 'dlv', id: t.dataset.id }; if (S.sheet) { S.sheet = sh; renderSheet(); } else openSheet(sh); },
   'drep-wa': (t) => waOpen('', dRepText(t.dataset.d)),
-  'dlv-wa': () => { const row = S.drows.find((x) => x.id === S.sheet.id), sc = cust(row.cid); waOpen(sc.phone || '', delivText(row, S.items, { sc, shop: shopName(), name: sc.name, bal: account(entriesOf(sc.id)).bal, day: row.day })); },
+  'dlv-wa': () => { const row = S.drows.find((x) => x.id === S.sheet.id), sc = cust(row.cid); waOpen(sc.phone || '', dlvMsg(row, sc).t); },
   'co-add': () => openSheet({ type: 'co' }),
   'co-edit': (t) => openSheet({ type: 'co', id: t.dataset.k }),
   'show-qr': (t) => { if (needVpa()) return; const sh = { type: 'qr', amt: +t.dataset.amt, note: t.dataset.note || 'Bill' }; if (S.sheet) { S.sheet = sh; renderSheet(); } else openSheet(sh); },
   'qr-cust': () => { if (needVpa()) return; const c = cust(route().id); openSheet({ type: 'qr', amt: account(entriesOf(c.id)).bal, note: 'Khata ' + c.name, cid: c.id }); },
   'qr-share': () => { // कच्चा upi:// टेक्स्ट नहीं: QR वाली फ़ोटो, संदेश उसके साथ
     const sh = S.sheet, c = sh.cid && cust(sh.cid);
-    S.sheet = c ? { type: 'billimg', rcid: c.id, cap: reminder(c, sh.amt) } : { type: 'billimg', qamt: sh.amt, qnote: sh.note, cap: qrCaption({ shop: shopName(), paise: sh.amt, vpa: S.set.shop.vpa, lang: S.set.lang }) };
+    S.sheet = c ? { type: 'billimg', rcid: c.id, cap: reminder(c, sh.amt) } : { type: 'billimg', qamt: sh.amt, qnote: sh.note, cap: qrCaption({ shop: shopName(), paise: sh.amt, vpa: S.set.shop.vpa, lang: S.set.lang, link: payShort(sh.amt), app: APP_URL }) };
     renderSheet();
   },
   'stmt-img': () => openSheet({ type: 'billimg', cid: route().id }),
-  'rem-img': () => openSheet({ type: 'billimg', rcid: route().id }),
+  'rem-img': () => { const c = cust(route().id); openSheet({ type: 'billimg', rcid: c.id, cap: reminder(c, account(entriesOf(c.id)).bal) }); },
   'dret-open': () => openSheet({ type: 'dret', cid: route().id }),
   'bdisc-type': (t) => { S.bill.dtype = t.dataset.k; render(); },
   'rem-toggle': async (t) => { const k = t.dataset.k, c = remCfg(S.set); S.set.rem = { ...(S.set.rem || {}), [k]: { ...((S.set.rem || {})[k] || {}), on: !c[k].on } }; await saveSet(); render(); },
