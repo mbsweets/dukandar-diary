@@ -17,8 +17,9 @@ with sync_playwright() as p:
     pg = ctx.new_page(); errs = []
     pg.on('pageerror', lambda e: errs.append(str(e)))
     pg.on('console', lambda m: m.type == 'error' and errs.append(m.text))
-    pg.goto(BASE); pg.click('text=आगे बढ़ें')
-    pg.fill('#sn', 'MB Sweets'); pg.fill('#so', 'पंकज गुप्ता'); pg.check('input[name=cat][value=sweets]', force=True); pg.click('button[type=submit]')
+    pg.goto(BASE); pg.click('text=आगे बढ़ें'); pg.click('text=बाद में डालूँगा')
+    pg.fill('#sn', 'MB Sweets'); pg.fill('#so', 'पंकज गुप्ता'); pg.click('button[type=submit]'); pg.click('[data-act="ob-cat"][data-k="sweets"]'); pg.click('[data-act="ob-next"]')
+    pg.click('[data-form="ob4"] button[type=submit]'); pg.wait_for_selector('text=तैयार है'); pg.evaluate("location.hash = '#/welcome?s=1'")
     pg.wait_for_selector('text=दुकान की पहचान')
     pg.click('a[href="#/logo"]'); pg.wait_for_selector('canvas[data-lg]')
     check(pg.input_value('#lgn') == 'MB Sweets' and pg.input_value('#lgt') == 'शुद्ध देसी घी की मिठाई', 'पूरा नाम और मिठाई वाली छोटी लाइन अपने-आप')

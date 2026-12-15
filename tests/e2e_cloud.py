@@ -46,7 +46,9 @@ with sync_playwright() as p:
     main = lambda: pg.inner_text('main')
     pg.goto(BASE); pg.wait_for_selector('[data-act="cloud-restore"]')
     check(pg.locator('[data-act="cloud-restore"]').count() == 1, 'शुरुआत में "पहले से हिसाब है? Google से लॉगिन" बटन')
-    pg.click('text=आगे बढ़ें'); pg.fill('#sn', 'टेस्ट किराना'); pg.check('input[name=cat][value=kirana]', force=True); pg.click('button[type=submit]')
+    pg.click('text=आगे बढ़ें'); pg.click('text=बाद में डालूँगा')
+    pg.fill('#sn', 'टेस्ट किराना'); pg.click('button[type=submit]'); pg.click('[data-act="ob-cat"][data-k="kirana"]'); pg.click('[data-act="ob-next"]')
+    pg.click('[data-form="ob4"] button[type=submit]'); pg.wait_for_selector('text=तैयार है'); pg.evaluate("location.hash = '#/welcome?s=1'")
     pg.wait_for_selector('text=दुकान की पहचान')
     # कॉपी की फ़ोटो से खाता — बिना लॉगिन
     pg.goto(BASE + '#/scan'); pg.wait_for_selector('main h1')

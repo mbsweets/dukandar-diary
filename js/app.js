@@ -13,6 +13,7 @@ import { mbToDD, parseCatalogMilk, MB_MILK } from './mbimport.js';
 import { monthReport, points } from './report.js';
 import { rowId, rowLines, rowAmt, rateFor, baseRate, PGROUPS, payOf, dupPay, dueAge, ageTxt, creditAlerts, dayReport, rowEmpty, coTotals, coOrderText, coSum, itemOrderTxt, pkName, packsFor, crateBal, prevQ, collectList, shopSort, delivText, loadSheet } from './dist.js';
 import { parseSpeech } from './voice.js';
+import { OB_STEPS, OB_CATS, OB_ICON, suggestMode, obStep, firstGap, obMatch, finishSetup } from './onboard.js';
 import { catOf as dcOf, showCat, gramsOf, isPool, poolLedger, poolNow, shortFor, gTxt, baseOf, toBase, expAlerts } from './pstock.js';
 import { parseCSV, parseXLSXBook, readBackup, checkOk, decodeText, parsePDF } from './extimport.js';
 import { demoData } from './demo.js';
@@ -25,7 +26,7 @@ import { BILL_THEMES, LOGO_COLORS, LOGO_DESIGNS, defaultLetters, drawLogo, fonts
 import { festOn, upcoming, greetFor, QUOTES, quoteIndex } from './days.js';
 import { dailyPlan, PHOTO_BASE } from './dposter.js';
 
-const VERSION = '1.8.8';
+const VERSION = '1.8.9';
 const DEF = { lang: 'hi', mode: 'full', shop: { name: '', owner: '', phone: '', vpa: '', addr: '', fssai: '' }, large: false, demo: false, onboarded: false, wa: true, billTheme: 'maroon', welcome: 0, cash: null, cat: '' };
 const S = { brand: { logo: '', sign: '', logoCfg: null }, set: structuredClone(DEF), customers: [], entries: [], items: [], bills: [], expenses: [], days: [], orders: [], suppliers: [], stx: [], drows: [], ui: { q: '', tab: 'all' }, entry: null, bill: null, galla: {}, sheet: null, pickMode: 'full' };
 const $app = document.getElementById('app');
@@ -187,7 +188,7 @@ function renderInner() {
   if (locked()) { $app.innerHTML = vLock(); return; }
   const r = route();
   let html;
-  if (!S.set.onboarded) html = r.name === 'setup' ? vSetup() : r.name === 'mbimport' ? vMbImport() : vStart();
+  if (!S.set.onboarded) html = r.name === 'setup' ? vSetup(r) : r.name === 'mbimport' ? vMbImport() : vStart();
   else if (staffOn() && (r.name === 'home' || r.name === '' || !STAFF_OK.has(r.name))) html = S.set.mode === 'udhar' ? vKhata() : vStaffHome(!!r.name && r.name !== 'home');
   else switch (r.name) {
     case 'home': html = S.set.mode === 'udhar' ? vKhata() : isDist() ? vDHome() : vHome(); break;
@@ -211,6 +212,7 @@ function renderInner() {
     case 'galla': html = S.set.mode === 'udhar' ? vKhata() : vGalla(r); break;
     case 'items': html = vItems(); break;
     case 'welcome': html = vWelcome(r); break;
+    case 'ready': html = vReady(); break;
     case 'orders': html = S.set.mode === 'udhar' ? vKhata() : vOrders(r); break;
     case 'o': html = S.orders.find((x) => x.id === r.id) ? vOrder(r.id) : vOrders(r); break;
     case 'onew': html = vOrderNew(r); break;
@@ -255,42 +257,86 @@ function vTabs(r) {
   return `<nav class="tabbar" aria-label="${L('मुख्य मेनू', 'Main menu')}"><div class="tabbar-in">${T.filter(([k]) => !staffOn() || (k !== 'more' && k !== 'galla')).map(([k, i, t, h]) => `<a class="tab ${on(k) ? 'on' : ''}" href="${h}" ${on(k) ? 'aria-current="page"' : ''}>${ic(i, 24, 'currentColor', on(k) ? 2.3 : 2)}${t}</a>`).join('')}</div></nav>`;
 }
 
+// नई शुरुआत: पहली स्क्रीन (भाषा) और कदम 1-4; सेटिंग तभी सेव होती है जब आख़िरी कदम पूरा हो
+const obDraft = () => S.ob || (S.ob = { phone: S.set.shop.phone || '', name: S.set.shop.name || '', owner: S.set.shop.owner || '', cat: '', dcat: S.set.dcat || '', q: '' });
+const obCatName = (k) => (k === 'dist' ? L('दूध-पनीर वितरक', 'Milk / paneer distributor') : k === 'other' ? L('दूसरी दुकान', 'Other shop') : L(catOf(k).hi, catOf(k).en));
 function vStart() {
-  const m = S.pickMode;
-  const card = (k, icon, bg, col, title, desc, tag, tagCls) => `<button class="mode-card ${m === k ? 'on' : ''}" data-act="pick-mode" data-k="${k}" aria-pressed="${m === k}">
-    <span class="mode-ic" style="background:${bg}">${ic(icon, 26, col)}</span>
-    <span class="grow"><span class="row between"><span class="h2">${title}</span><span class="dot"></span></span>
-    <span style="display:block;color:#4A5060;margin-top:.2rem">${desc}</span><span class="tag ${tagCls}" style="margin-top:.55rem">${tag}</span></span></button>`;
-  return `<main class="screen no-tabs" style="padding-top:1.6rem">
-  <div class="row between"><div class="row"><img src="icons/logo.svg" alt="" style="width:3rem;height:3rem;border-radius:.8rem">
-  <div><div class="num" style="font-weight:800;font-size:1.4rem;line-height:1;color:var(--ink)">${L('दुकानदार डायरी', 'Dukandar Diary')}</div><div class="sub">${L('हर दुकान का पक्का हिसाब', 'Every shop’s trusted ledger')}</div></div></div>
-  <button class="btn small" data-act="lang">${S.set.lang === 'en' ? 'हिंदी' : 'English'}</button></div>
-  <h1 class="h1" style="color:var(--text);margin-top:1.6rem">${L('आप ऐप कैसे चलाना चाहते हैं?', 'How do you want to use the app?')}</h1>
-  <p class="muted" style="margin:0 0 .4rem">${L('बाद में कभी भी बदल सकते हैं — कोई हिसाब नहीं खोएगा।', 'You can change this anytime — nothing is lost.')}</p>
-  ${card('udhar', 'book', '#FDF0DA', '#B26A00', L('सिर्फ़ उधार खाता', 'Credit book only'), L('ग्राहकों का उधार-जमा, WhatsApp रिमाइंडर और UPI से वसूली', 'Customer credit, WhatsApp reminders, UPI collection'), L('हमेशा मुफ़्त', 'Always free'), 'got')}
-  ${card('full', 'store', '#E6ECF6', '#1C3D6E', L('पूरी दुकान', 'Full shop'), L('बिल, गल्ला, सप्लायर, स्टॉक और रिपोर्ट — सब एक जगह। उधार खाता भी साथ में।', 'Bills, cash, suppliers, stock and reports — plus the credit book.'), L('बिल-गल्ला हमेशा मुफ़्त · लॉन्च ऑफ़र', 'Billing free forever · launch offer'), 'gold')}
-  ${card('dist', 'truck', '#EFE6F7', '#5B2A86', L('वितरक / सप्लायर', 'Distributor / supplier'), L('दूध-दही जैसा माल दुकानों को देने वाले: रोज़ का ऑर्डर, कंपनी को ऑर्डर, डिलीवरी, कैरेट और वसूली', 'Supply shops daily: orders, company order, delivery, crates and collection'), L('नया', 'New'), 'gold')}
-  <button class="btn block" data-act="cloud-restore" style="border-color:var(--ink);color:var(--ink)">☁️ ${L('पहले से हिसाब है? Google से लॉगिन करके वापस लाएँ', 'Already have data? Log in with Google to restore')}</button>
-  <div class="card sand row">${ic('shield', 20, '#1C3D6E')}<span style="font-size:.9rem">${L('आपका हिसाब आपके फ़ोन में सुरक्षित। कोई विज्ञापन नहीं।', 'Your data stays safe on your phone. No ads.')}</span></div>
+  const en = S.set.lang === 'en';
+  const lc = (k, g, bg, col, t, d) => { const on = (k === 'en') === en; return `<button class="mode-card ${on ? 'on' : ''}" data-act="ob-lang" data-k="${k}" aria-pressed="${on}" lang="${k}">
+    <span class="mode-ic" style="background:${bg}"><b class="num" style="font-size:1.35rem;color:${col}">${g}</b></span>
+    <span class="grow"><span class="row between"><span class="h2">${t}</span><span class="dot"></span></span><span style="display:block;color:#4A5060;margin-top:.2rem">${d}</span></span></button>`; };
+  return `<main class="screen no-tabs" style="padding-top:2rem">
+  <div style="text-align:center"><img src="icons/logo.svg" alt="" style="width:4.6rem;height:4.6rem;border-radius:1.1rem">
+  <div class="num" style="font-weight:800;font-size:1.75rem;line-height:1.15;color:var(--ink);margin-top:.5rem">${L('दुकानदार डायरी', 'Dukandar Diary')}</div><div class="sub">${L('हर दुकान का पक्का हिसाब', 'Every shop’s trusted ledger')}</div></div>
+  <div style="margin-top:.8rem"><h1 class="h2" style="margin:0">अपनी भाषा चुनें</h1><div class="sub">Choose your language</div></div>
+  ${lc('hi', 'अ', '#FDF0DA', '#B26A00', 'हिंदी', 'नमस्ते! ऐप हिंदी में चलेगा')}${lc('en', 'A', '#E6ECF6', '#1C3D6E', 'English', 'Hello! Use the app in English')}
   <div class="grow"></div>
-  <a class="btn primary block" href="#/setup">${L('आगे बढ़ें', 'Continue')}</a>
-  <div class="grid2"><button class="btn ghost" data-act="demo">${L('डेमो दुकान देखें', 'See demo shop')}</button><button class="btn ghost" data-act="restore">${L('पुराना खाता वापस लाएँ', 'Restore backup')}</button></div>
+  <a class="btn primary block" href="#/setup?s=1">${L('आगे बढ़ें', 'Continue')}</a>
+  <button class="btn block" data-act="cloud-restore" style="border-color:var(--ink);color:var(--ink)">${L('पहले से हिसाब है? Google से वापस लाएँ', 'Already have data? Restore with Google')}</button>
+  <div class="grid2"><button class="btn ghost" data-act="demo">${L('डेमो दुकान देखें', 'See demo shop')}</button><button class="btn ghost" data-act="restore">${L('बैकअप फ़ाइल से लाएँ', 'Restore backup file')}</button></div>
+  <p class="sub" style="text-align:center;margin:0">${L('कोई विज्ञापन नहीं · हिसाब आपके फ़ोन में सुरक्षित', 'No ads · Your data stays safe on your phone')}</p>
   </main>`;
 }
 
 const DCAT_T = { dairy: [() => L('दूध और डेयरी', 'Milk & dairy'), () => L('दूध, दही, छाछ, खोआ', 'Milk, curd, buttermilk, khoa')], paneer: [() => L('सिर्फ़ पनीर', 'Only paneer'), () => L('पैकेट और खुला, स्टॉक ग्राम में', 'Packets and loose, stock in grams')], all: [() => L('सब सामान', 'All products'), () => L('दूध, पनीर और बाज़ार का सामान', 'Milk, paneer and market items')] };
 const dcatPicker = (cur) => `<div style="display:flex;flex-direction:column;gap:.5rem">${Object.entries(DCAT_T).map(([k, [t, d]]) => `<label class="card" style="display:flex;gap:.6rem;align-items:center;padding:.7rem .8rem;cursor:pointer"><input type="radio" name="dcat" value="${k}" ${cur === k ? 'checked' : ''} style="width:1.2rem;height:1.2rem"><span><b style="display:block">${t()}</b><span class="sub">${d()}</span></span></label>`).join('')}</div>`;
 const catPicker = (cur) => `<div class="cat-grid">${Object.entries(CATS).map(([k, c]) => `<label><input type="radio" name="cat" value="${k}" ${cur === k ? 'checked' : ''}><span>${esc(L(c.hi, c.en))}</span></label>`).join('')}</div>`;
-function vSetup() {
-  const s = S.set.shop;
-  return `<main class="screen no-tabs"><div class="row"><a class="icon-btn plain" data-act="back" href="#/start" aria-label="${L('वापस', 'Back')}">${ic('back', 24)}</a><h1 class="h1">${L('अपनी दुकान', 'Your shop')}</h1></div>
-  <form data-form="setup" class="row" style="flex-direction:column;align-items:stretch;gap:.9rem">
-  <div><label class="lbl" for="sn">${L('दुकान का नाम', 'Shop name')} *</label><div class="field"><input id="sn" name="name" required maxlength="40" value="${esc(s.name)}" placeholder="${L('जैसे: गुप्ता जनरल स्टोर', 'e.g. Gupta General Store')}" data-autofocus></div></div>
-  <div><label class="lbl" for="so">${L('आपका नाम', 'Your name')}</label><div class="field"><input id="so" name="owner" maxlength="40" value="${esc(s.owner)}"></div></div>
-  <div><label class="lbl" for="sp">${L('दुकान का मोबाइल नंबर', 'Shop mobile number')}</label><div class="field"><span class="muted">+91</span><input id="sp" name="phone" inputmode="tel" maxlength="16" value="${esc(s.phone)}"></div><div class="sub" style="margin-top:.3rem">${L('ग्राहकों को जाने वाले संदेश में दिखेगा।', 'Shown in messages to customers.')}</div></div>
-  ${S.pickMode === 'dist' ? `<div><span class="lbl">${L('आप क्या बाँटते हैं?', 'What do you distribute?')} *</span>${dcatPicker(S.set.dcat)}<div class="sub" style="margin-top:.3rem">${L('बाद में सेटिंग से बदल सकते हैं, कुछ नहीं मिटेगा', 'You can change this later; nothing is deleted')}</div></div>` : `<div><span class="lbl">${L('दुकान किस चीज़ की है?', 'What kind of shop?')} *</span>${catPicker(S.set.cat)}</div>`}
-  <p class="due" data-err style="margin:0;font-weight:600"></p>
-  <button class="btn primary block" type="submit" style="margin-top:.4rem">${L('शुरू करें', 'Start')}</button></form></main>`;
+function vSetup(r) {
+  const ob = obDraft(), gap = firstGap(ob);
+  let s = obStep(r.q.get('s')); if (gap && s > gap) s = gap;
+  const head = `<div class="row" style="gap:.75rem"><a class="icon-btn" href="${s > 1 ? `#/setup?s=${s - 1}` : '#/start'}" aria-label="${L('वापस', 'Back')}">${ic('back', 22)}</a>
+  <div class="grow"><div class="sub" style="font-weight:600">${L('कदम', 'Step')} ${s} / ${OB_STEPS}</div><div class="ob-bar" role="progressbar" aria-valuemin="1" aria-valuemax="${OB_STEPS}" aria-valuenow="${s}">${[...Array(OB_STEPS)].map((_, i) => `<i class="${i < s ? 'on' : ''}"></i>`).join('')}</div></div></div>`;
+  const ttl = (h, sub) => `<div><h1 class="h1" style="margin:0">${h}</h1><p class="muted" style="margin:.25rem 0 0">${sub}</p></div>`;
+  const err = `<p class="due" data-err style="margin:0;font-weight:600"></p>`;
+  let body;
+  if (s === 1) body = ttl(L('आपका मोबाइल नंबर', 'Your mobile number'), L('बिल और WhatsApp रिमाइंडर पर दिखेगा, ताकि ग्राहक आपको पहचानें।', 'Shown on bills and WhatsApp reminders so customers know it is you.')) +
+    `<form data-form="ob1" class="ob-form"><div><label class="lbl" for="sp">${L('मोबाइल नंबर', 'Mobile number')}</label><div class="field"><span class="muted">+91</span><input id="sp" name="phone" type="tel" inputmode="tel" autocomplete="tel" maxlength="16" value="${esc(ob.phone)}" placeholder="98765 43210" data-autofocus></div></div>
+    <div class="card got row" style="gap:.6rem"><b aria-hidden="true">✓</b><span style="font-size:.92rem;font-weight:600">${L('कोई OTP या लॉगिन नहीं। नंबर बाद में सेटिंग से बदल सकते हैं।', 'No OTP or login. You can change the number later in settings.')}</span></div>
+    ${err}<div class="grow"></div><button class="btn primary block" type="submit">${L('आगे', 'Next')}</button><a class="btn ghost block" href="#/setup?s=2">${L('अभी नहीं, बाद में डालूँगा', 'Not now, I’ll add it later')}</a></form>`;
+  else if (s === 2) {
+    const nm = esc(ob.name.trim()) || L('आपकी दुकान', 'Your shop');
+    body = ttl(L('दुकान का नाम क्या है?', 'What is your shop’s name?'), L('यही नाम बिल, रसीद और ग्राहक के संदेश पर छपेगा।', 'This name goes on bills, receipts and customer messages.')) +
+    `<form data-form="ob2" class="ob-form"><div><label class="lbl" for="sn">${L('दुकान का नाम', 'Shop name')} *</label><div class="field"><input id="sn" name="name" required maxlength="40" value="${esc(ob.name)}" placeholder="${L('जैसे: गुप्ता जनरल स्टोर', 'e.g. Gupta General Store')}" data-in="obname" data-autofocus></div></div>
+    <div><label class="lbl" for="so">${L('आपका नाम (ज़रूरी नहीं)', 'Your name (optional)')}</label><div class="field"><input id="so" name="owner" maxlength="40" value="${esc(ob.owner)}" placeholder="${L('जैसे: सुनील गुप्ता', 'e.g. Sunil Gupta')}"></div></div>
+    <div class="card sand"><div class="sub" style="font-weight:600">${L('ग्राहक को ऐसा दिखेगा', 'Your customer will see')}</div><div class="ob-bubble">${L(`नमस्ते रमेश जी, <b data-obname>${nm}</b> में आपका ₹450 बाकी है। UPI से भेज दें।`, `Hello Ramesh ji, your ₹450 is due at <b data-obname>${nm}</b>. Please pay by UPI.`)}<div class="sub" style="margin-top:.2rem">— <span data-obname>${nm}</span>${ob.phone ? ', ' + esc(ob.phone) : ''}</div></div></div>
+    ${err}<div class="grow"></div><button class="btn primary block" type="submit">${L('आगे', 'Next')}</button></form>`;
+  } else if (s === 3) body = ttl(L('आपकी दुकान किस चीज़ की है?', 'What kind of shop is it?'), L('इसी से सामान की सूची, बिल और ऑर्डर तैयार होंगे।', 'We set up items, bills and orders from this.')) +
+    `<div class="field">${ic('search', 20, '#5B6170')}<input type="search" value="${esc(ob.q)}" data-in="obq" placeholder="${L('खोजें: जैसे जूते, स्टेशनरी, गिफ़्ट', 'Search: e.g. shoes, stationery, gifts')}" aria-label="${L('दुकान का प्रकार खोजें', 'Search shop type')}"></div>
+    <div class="ob-grid">${OB_CATS.filter((k) => obMatch(k, k === 'dist' ? 'दूध पनीर वितरक सप्लायर distributor supplier milk paneer' : `${catOf(k).hi} ${catOf(k).en}`, ob.q)).map((k) => { const [g, bg, col] = OB_ICON[k], on = ob.cat === k; return `<button class="ob-tile ${on ? 'on' : ''}" data-act="ob-cat" data-k="${k}" aria-pressed="${on}"><span class="ob-ic" style="background:${bg};color:${col}">${g}</span><span>${esc(obCatName(k))}</span></button>`; }).join('')}</div>
+    ${err}<div class="grow"></div><button class="btn primary block" data-act="ob-next">${L('आगे', 'Next')}</button>`;
+  else {
+    const sug = suggestMode(ob.cat), m = S.pickMode;
+    const card = (k, icon, bg, col, title, desc, tag, tagCls) => `<button class="mode-card ${m === k ? 'on' : ''}" data-act="pick-mode" data-k="${k}" aria-pressed="${m === k}">
+    <span class="mode-ic" style="background:${bg}">${ic(icon, 26, col)}</span>
+    <span class="grow"><span class="row between"><span class="h2">${title}</span><span class="dot"></span></span>
+    <span style="display:block;color:#4A5060;margin-top:.2rem">${desc}</span><span class="row" style="gap:.35rem;flex-wrap:wrap;margin-top:.55rem"><span class="tag ${tagCls}">${tag}</span>${k === sug ? `<span class="tag gold">${L(`${esc(obCatName(ob.cat))} के लिए सुझाव`, `Suggested for ${esc(obCatName(ob.cat))}`)}</span>` : ''}</span></span></button>`;
+    body = ttl(L('ऐप कैसे चलाएँगे?', 'How will you use the app?'), L('बाद में कभी भी बदल सकते हैं, कोई हिसाब नहीं खोएगा।', 'You can change this anytime, nothing is lost.')) +
+    card('udhar', 'book', '#FDF0DA', '#B26A00', L('सिर्फ़ उधार खाता', 'Credit book only'), L('ग्राहकों का उधार-जमा, WhatsApp रिमाइंडर और UPI से वसूली', 'Customer credit, WhatsApp reminders, UPI collection'), L('हमेशा मुफ़्त', 'Always free'), 'got') +
+    card('full', 'store', '#E6ECF6', '#1C3D6E', L('पूरी दुकान', 'Full shop'), L('बिल, गल्ला, स्टॉक, सप्लायर, रिपोर्ट और उधार खाता, सब एक जगह', 'Bills, cash, stock, suppliers, reports and the credit book'), L('बिल-गल्ला हमेशा मुफ़्त', 'Billing free forever'), 'got') +
+    card('dist', 'truck', '#EFE6F7', '#5B2A86', L('वितरक / सप्लायर', 'Distributor / supplier'), L('दुकानों को रोज़ माल देने वाले: ऑर्डर, डिलीवरी, कैरेट और वसूली', 'Supply shops daily: orders, delivery, crates and collection'), L('नया', 'New'), 'gold') +
+    `<form data-form="ob4" class="ob-form">${m === 'dist' ? `<div><span class="lbl">${L('आप क्या बाँटते हैं?', 'What do you distribute?')} *</span>${dcatPicker(ob.dcat)}</div>` : ''}${err}<div class="grow"></div><button class="btn primary block" type="submit">${L('शुरू करें', 'Start')}</button></form>`;
+  }
+  return `<main class="screen no-tabs ob">${head}${body}</main>`;
+}
+// सेटअप के बाद: पहला काम चुनें
+function vReady() {
+  const s = S.set, dist = isDist();
+  const modeName = { udhar: L('सिर्फ़ उधार खाता', 'Credit book only'), full: L('पूरी दुकान', 'Full shop'), dist: L('वितरक / सप्लायर', 'Distributor / supplier') }[s.mode] || '';
+  const row = (k, v, chg) => `<div class="sumrow" style="align-items:center;gap:.6rem"><span class="sub" style="min-width:4.2rem">${k}</span><b class="grow" style="min-width:0">${v}</b>${chg}</div>`;
+  const chg = (attr) => `<${attr.startsWith('href') ? 'a' : 'button'} class="btn small plain" ${attr}>${L('बदलें', 'Change')}</${attr.startsWith('href') ? 'a' : 'button'}>`;
+  const act = (href, actn, icon, bg, col, t, sub) => `<${actn ? `button data-act="${actn}"` : `a href="${href}"`} class="mode-card" style="align-items:center;text-decoration:none;color:inherit"><span class="mode-ic" style="background:${bg}">${ic(icon, 24, col)}</span><span class="grow"><span class="h2" style="display:block">${t}</span><span class="sub">${sub}</span></span>${ic('chev', 20, '#1C3D6E')}</${actn ? 'button' : 'a'}>`;
+  const acts = dist
+    ? act('#/welcome?s=2', '', 'box', '#E6ECF6', '#1C3D6E', L('कंपनी और सामान जोड़ें', 'Add companies & items'), L('जिनका माल देते हैं, दाम के साथ', 'Whose goods you supply, with rates')) +
+      act('#/welcome?s=3', '', 'store', '#FDF0DA', '#B26A00', L('अपनी दुकानें जोड़ें', 'Add your shops'), L('रूट और पैसा कब देती हैं', 'Route and payment cycle'))
+    : act('#/entry', '', 'bookplus', 'var(--due-soft)', '#B3261E', L('पहला उधार लिखें', 'Write first credit'), L('ग्राहक का नाम, नंबर और रकम, 10 सेकंड में', 'Name, number and amount in 10 seconds')) +
+      (s.mode === 'full' ? act('#/billnew', '', 'bill', 'var(--ink-soft)', '#1C3D6E', L('पहला बिल बनाएँ', 'Make first bill'), catOf(s.cat).items.length ? L(`${esc(obCatName(s.cat))} का सामान पहले से सूची में`, `${esc(obCatName(s.cat))} items are ready to add`) : L('सामान का नाम और दाम डालें', 'Add item name and price')) : '');
+  return `<main class="screen no-tabs" style="gap:.8rem">
+  <div style="text-align:center;padding-top:1rem"><span class="ob-done" aria-hidden="true">✓</span><h1 class="h1" style="margin:.6rem 0 0">${L(`${esc(shopName())} तैयार है!`, `${esc(shopName())} is ready!`)}</h1><p class="muted" style="margin:.2rem 0 0">${L('अब पहला काम चुनें', 'Now pick your first task')}</p></div>
+  <div class="card" style="padding:.4rem .9rem">${row(L('मोबाइल', 'Mobile'), s.shop.phone ? '+91 ' + esc(s.shop.phone) : `<span class="sub">${L('नहीं डाला', 'Not added')}</span>`, chg('data-act="shop-edit"'))}
+  ${dist ? '' : row(L('दुकान', 'Shop'), esc(obCatName(s.cat)), chg('data-act="cat-open"'))}${row(L('तरीका', 'Mode'), modeName, chg(`href="#/more"`))}</div>
+  ${acts}${act('', 'ext-imp', 'doc', 'var(--got-soft)', '#14633A', L('OkCredit / Khatabook से हिसाब लाएँ', 'Bring data from OkCredit / Khatabook'), L('उनकी बैकअप फ़ाइल (PDF / Excel) से ग्राहक और बकाया', 'Customers and dues from their backup file (PDF / Excel)'))}
+  <div class="grow"></div><a class="btn ghost block" href="${homeRoute()}">${L('अभी होम पर जाएँ', 'Go to home now')}</a>
+  ${s.mode === 'full' ? `<p class="sub" style="text-align:center;margin:0">${L('लोगो, गल्ले का पैसा और सामान बाद में होम के “सेटअप पूरा करें” से', 'Logo, cash in hand and items later from “Finish shop setup” on Home')}</p>` : ''}</main>`;
 }
 
 function vHome() {
@@ -2644,6 +2690,16 @@ async function onSubmit0(ev) {
   const d = readForm(f);
   for (const el of f.querySelectorAll('input[inputmode="decimal"][name]')) { const v = d[el.name]; if (v && /\d\s*[-+×÷*/−]\s*\d/.test(v) && /^[\d\s.+\-×÷*/−]+$/.test(v)) d[el.name] = calcEval(v); }
   const kind = f.dataset.form;
+  if (kind === 'ob1') { const phone = d.phone ? cleanPhone(d.phone) : ''; if (d.phone && !phone) return formErr(f, L('मोबाइल नंबर 10 अंक का हो', 'Mobile must be 10 digits')); obDraft().phone = phone; return go('#/setup?s=2'); }
+  if (kind === 'ob2') { if (!(d.name || '').trim()) return formErr(f, L('दुकान का नाम लिखें', 'Enter shop name')); Object.assign(obDraft(), { name: d.name.trim(), owner: (d.owner || '').trim() }); return go('#/setup?s=3'); }
+  if (kind === 'ob4') {
+    const ob = obDraft(), gap = firstGap(ob);
+    if (gap) return go(`#/setup?s=${gap}`);
+    if (S.pickMode === 'dist' && !d.dcat) return formErr(f, L('चुनें कि आप क्या बाँटते हैं', 'Choose what you distribute'));
+    ob.dcat = d.dcat || '';
+    S.set = finishSetup(S.set, ob, S.pickMode, new Date().toISOString()); await saveSet(); S.ob = null;
+    return go('#/ready', true);
+  }
   if (kind === 'setup' || kind === 'shop') {
     const phone = d.phone ? cleanPhone(d.phone) : '';
     if (!d.name.trim()) return formErr(f, L('दुकान का नाम लिखें', 'Enter shop name'));
@@ -3023,6 +3079,9 @@ async function onSubmit0(ev) {
 
 const ACT = {
   'pick-mode': (t) => { S.pickMode = t.dataset.k; render(); },
+  'ob-lang': (t) => { S.set.lang = t.dataset.k === 'en' ? 'en' : 'hi'; render(); },
+  'ob-cat': (t) => { const ob = obDraft(); ob.cat = t.dataset.k; S.pickMode = suggestMode(ob.cat); render(); },
+  'ob-next': () => { if (obDraft().cat) return go('#/setup?s=4'); const p = $app.querySelector('[data-err]'); if (p) p.textContent = L('दुकान का प्रकार चुनें', 'Choose the shop type'); },
   lang: async () => { S.set.lang = S.set.lang === 'en' ? 'hi' : 'en'; if (S.set.onboarded) await saveSet(); render(); },
   large: async () => { S.set.large = !S.set.large; await saveSet(); render(); },
   demo: async () => {
@@ -3622,6 +3681,8 @@ document.addEventListener('input', (ev) => {
   if (k === 'eq') { S.entry.q = ev.target.value; const pos = ev.target.selectionStart; render(); const el = $app.querySelector('[data-in="eq"]'); if (el) { el.focus(); el.setSelectionRange(pos, pos); } }
   const keep = (obj, field) => { obj[field] = ev.target.value; const pos = ev.target.selectionStart; render(); const el = $app.querySelector(`[data-in="${k}"]`); if (el) { el.focus(); try { el.setSelectionRange(pos, pos); } catch (e) {} } };
   if (k === 'bq') keep(C(), 'q');
+  if (k === 'obq') keep(obDraft(), 'q');
+  if (k === 'obname') { obDraft().name = ev.target.value; const v = ev.target.value.trim() || L('आपकी दुकान', 'Your shop'); for (const el of $app.querySelectorAll('[data-obname]')) el.textContent = v; }
   if (k === 'dq') {
     const day = route().q.get('d') || addDays(todayKey(), 1), cid = ev.target.dataset.c, iid = ev.target.dataset.i, v = Number(ev.target.value);
     const row = dRow(day, cid) || { id: rowId(day, cid), day, cid, q: {}, sp: [] }, q = { ...row.q };

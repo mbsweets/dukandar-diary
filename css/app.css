@@ -199,3 +199,13 @@ label.lbl{font-size:.9rem;font-weight:700;color:#3D4352;display:block;margin-bot
 .hv-bars{display:flex;align-items:flex-end;gap:3px;height:5rem;margin-top:.7rem}
 .hv-bars i{flex:1;background:#7E95BC;border-radius:3px 3px 0 0;min-height:2px}
 .hv-bars i.t{background:var(--gold)}
+/* नई शुरुआत (पहली बार) */
+.ob-bar{display:flex;gap:.35rem;margin-top:.35rem}.ob-bar i{flex:1;height:.4rem;border-radius:.2rem;background:var(--line-2)}.ob-bar i.on{background:var(--ink)}
+.ob-form{display:flex;flex-direction:column;gap:.9rem;flex:1}
+.ob-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem}
+.ob-tile{display:flex;align-items:center;gap:.55rem;min-height:3.6rem;padding:.45rem .6rem;border:1px solid var(--line);border-radius:14px;background:var(--card);font:inherit;font-weight:600;font-size:.92rem;line-height:1.2;text-align:left;color:var(--text);cursor:pointer}
+.ob-tile.on{border:2px solid var(--ink);background:var(--ink-soft);color:var(--ink)}
+.ob-tile:focus-visible{outline:2px solid var(--gold)}
+.ob-ic{width:2.3rem;height:2.3rem;flex:none;border-radius:10px;display:flex;align-items:center;justify-content:center;font-family:Baloo,Mukta,sans-serif;font-weight:800;font-size:1rem}
+.ob-bubble{margin-top:.45rem;background:#DCF5C6;border-radius:12px;padding:.6rem .75rem;font-size:.95rem}
+.ob-done{display:inline-flex;width:4.4rem;height:4.4rem;border-radius:50%;background:var(--got);color:#fff;font-size:2.2rem;font-weight:800;align-items:center;justify-content:center}
