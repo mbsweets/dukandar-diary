@@ -351,11 +351,16 @@ export async function remindImage(o) {
   const H = 1900, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
   const ctx = cv.getContext('2d'); ctx.textBaseline = 'alphabetic'; ctx.fillStyle = '#FFFFFF'; ctx.fillRect(0, 0, W, H);
   // ऊपर: बड़ी रकम
-  ctx.fillStyle = T.head; ctx.fillRect(0, 0, W, 330);
-  font(ctx, 600, 34); text(ctx, fit(ctx, o.head || `${o.cust.name} · ${L('बाकी भुगतान', 'Payment due')}`, W - 2 * P), W / 2, 92, 'center', '#FFFFFF');
-  font(ctx, 800, 120, true); text(ctx, fmt(o.big !== undefined ? o.big : o.bal), W / 2, 225, 'center', '#FFFFFF');
-  if (o.age) { font(ctx, 700, 30); const w = ctx.measureText(o.age).width + 60; round(ctx, (W - w) / 2, 255, w, 52, 26, 'rgba(255,255,255,.18)'); text(ctx, o.age, W / 2, 291, 'center', '#FFFFFF'); }
-  let y = 380;
+  // रकम सबसे बड़ी: ऊपर छोटा शीर्षक, फिर "कुल बाकी" जैसा लेबल, फिर बहुत बड़ी रकम (लंबी रकम हो तो थोड़ी छोटी), फिर पट्टी
+  const big = fmt(o.big !== undefined ? o.big : o.bal), lbl = o.lbl !== undefined ? o.lbl : L('कुल बाकी', 'Total due'), bandH = lbl ? 430 : 360;
+  ctx.fillStyle = T.head; ctx.fillRect(0, 0, W, bandH);
+  font(ctx, 600, 32); text(ctx, fit(ctx, o.head || `${o.cust.name} · ${L('बाकी भुगतान', 'Payment due')}`, W - 2 * P), W / 2, 76, 'center', 'rgba(255,255,255,.88)');
+  let by = 150;
+  if (lbl) { font(ctx, 700, 44, true); text(ctx, fit(ctx, lbl, W - 2 * P), W / 2, by, 'center', '#FFE3A3'); by += 20; }
+  let px = 172; font(ctx, 800, px, true); while (px > 96 && ctx.measureText(big).width > W - 2 * P) { px -= 8; font(ctx, 800, px, true); }
+  text(ctx, big, W / 2, by + px * 0.82, 'center', '#FFFFFF'); by += px * 0.82;
+  if (o.age) { font(ctx, 700, 32); const a = fit(ctx, o.age, W - 2 * P - 60), w = ctx.measureText(a).width + 64; round(ctx, (W - w) / 2, by + 34, w, 58, 29, 'rgba(255,255,255,.2)'); text(ctx, a, W / 2, by + 74, 'center', '#FFFFFF'); }
+  let y = bandH + 50;
   if (o.qr) {
     const qs = 520, qx = (W - qs) / 2;
     round(ctx, qx - 30, y, qs + 60, qs + 60, 28, '#FFFFFF', T.line, 4);

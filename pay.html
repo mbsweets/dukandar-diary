@@ -12,7 +12,7 @@
 @font-face{font-family:Mukta;src:url(fonts/Mukta-700.woff) format('woff');font-weight:700}
 *{box-sizing:border-box}body{margin:0;font:400 1.05rem/1.4 Mukta,system-ui,sans-serif;background:#FBF7F0;color:#1E2230}
 .top{background:#7A1F1F;color:#fff;text-align:center;padding:1.4rem 1rem 1.6rem}
-.top .who{font-weight:700;font-size:1.1rem}.top .amt{font-weight:700;font-size:2.6rem;line-height:1.1;margin-top:.3rem}
+.top .who{font-weight:700;font-size:1.05rem;opacity:.9}.top .lbl{margin-top:.7rem;font-weight:700;font-size:1.15rem;color:#FFE3A3}.top .amt{font-weight:700;font-size:3.6rem;line-height:1.05;margin-top:.1rem;letter-spacing:.01em}.top .amt:empty,.top .lbl:empty{display:none}
 main{max-width:26rem;margin:-1rem auto 2rem;padding:0 1rem}
 .card{background:#fff;border:1px solid #E6DED0;border-radius:1rem;padding:1rem;text-align:center}
 .qr{width:15rem;height:15rem;margin:0 auto}.qr svg{width:100%;height:100%}
@@ -26,7 +26,7 @@ main{max-width:26rem;margin:-1rem auto 2rem;padding:0 1rem}
 </style>
 </head>
 <body>
-<div class="top"><div class="who" id="who"></div><div class="amt" id="amt"></div></div>
+<div class="top"><div class="who" id="who"></div><div class="lbl" id="lbl"></div><div class="amt" id="amt"></div></div>
 <main><div class="card" id="card"></div><div class="foot">दुकानदार डायरी ऐप</div></main>
 <script type="module">
 import { qrSvg } from './js/qr.js';
@@ -40,17 +40,19 @@ if (K) {
   document.title = 'खाता · दुकानदार डायरी';
   document.getElementById('who').textContent = (P && (P.sn || P.pn)) || sn || 'दुकान';
   const t = document.getElementById('amt'); t.textContent = K.b > 0 ? fmt(K.b) : K.b < 0 ? fmt(-K.b) : '✓';
+  document.getElementById('lbl').textContent = K.b > 0 ? 'कुल बाकी' : K.b < 0 ? 'एडवांस जमा' : '';
   const s1 = el('div', 'tsub', `${K.n} जी · ${K.b > 0 ? 'आपका बाकी' : K.b < 0 ? 'आपका एडवांस जमा' : 'हिसाब साफ़'}${K.t ? ' · ' + dt(K.t) + ' तक' : ''}`);
   document.querySelector('.top').append(s1);
 }
 if (P && (!K || K.b > 0)) {
-  if (!K) { document.getElementById('who').textContent = P.sn || P.pn || 'भुगतान करें'; document.getElementById('amt').textContent = P.am ? '₹' + P.am : ''; }
+  if (!K) { document.getElementById('who').textContent = P.sn || P.pn || 'भुगतान करें'; document.getElementById('amt').textContent = P.am ? fmt(Math.round(Number(P.am) * 100)) : ''; document.getElementById('lbl').textContent = P.am ? 'भुगतान की रकम' : ''; if (P.am) document.title = fmt(Math.round(Number(P.am) * 100)) + ' · भुगतान'; }
   // लिंक दबाते ही: PhonePe / Google Pay / Paytm / BHIM के बड़े बटन; Android पर UPI ऐप चुनने वाली सूची अपने आप भी खुलती है
   const and = /Android/i.test(navigator.userAgent || ''), qs = P.upi.slice(P.upi.indexOf('?') + 1);
   const APPS = [['PhonePe', 'com.phonepe.app', 'phonepe://pay?', '#5F259F'], ['Google Pay', 'com.google.android.apps.nbu.paisa.user', 'tez://upi/pay?', '#1A73E8'],
     ['Paytm', 'net.one97.paytm', 'paytmmp://pay?', '#00B9F1'], ['BHIM', 'in.org.npci.upiapp', 'upi://pay?', '#F47B20']];
   const back = location.href.split('#')[0];
-  card.append(el('p', 'ask', 'किस ऐप से पे करेंगे?'));
+  const payAmt = P.am ? fmt(Math.round(Number(P.am) * 100)) : '';
+  card.append(el('p', 'ask', payAmt ? payAmt + ' किस ऐप से पे करेंगे?' : 'किस ऐप से पे करेंगे?'));
   if (/^#na=/.test(location.hash)) card.append(el('p', 'na', decodeURIComponent(location.hash.slice(4)) + ' इस फ़ोन में नहीं मिला, दूसरा ऐप चुनें।'));
   const box = el('div', 'apps');
   for (const [n, pkg, sch, c] of APPS) {
@@ -58,7 +60,7 @@ if (P && (!K || K.b > 0)) {
     a.href = and ? `intent://pay?${qs}#Intent;scheme=upi;package=${pkg};S.browser_fallback_url=${encodeURIComponent(back + '#na=' + encodeURIComponent(n))};end` : sch + qs;
     box.append(a);
   }
-  const any = el('a', 'app any', 'कोई भी UPI ऐप'); any.href = P.upi; box.append(any);
+  const any = el('a', 'app any', payAmt ? payAmt + ' पे करें · कोई भी UPI ऐप' : 'कोई भी UPI ऐप'); any.href = P.upi; box.append(any);
   card.append(box);
   const q = el('div', 'qr'); q.innerHTML = qrSvg(P.upi); card.append(q);
   card.append(el('div', 'vpa', 'UPI ID: ' + P.pa));

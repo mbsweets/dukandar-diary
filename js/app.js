@@ -1,6 +1,6 @@
 import * as db from './store.js';
 import { toPaise, fmt } from './money.js';
-import { summary, account, timeline, filterRows, reminderText, entryText, cleanPhone, live, upiLink, qrCaption, payPageLink, khataPack, shortPayLink, APP_URL, appLine } from './ledger.js';
+import { summary, account, timeline, filterRows, reminderText, entryText, cleanPhone, live, upiLink, qrCaption, payPageLink, khataPack, shortPayLink, APP_URL, appLine, dueHead } from './ledger.js';
 import { qrSvg } from './qr.js';
 import * as cloud from './cloud.js';
 import { GST_RATES, GSTIN_RE, gstCalc, gstMonth, csv, rup, half } from './gst.js';
@@ -26,7 +26,7 @@ import { BILL_THEMES, LOGO_COLORS, LOGO_DESIGNS, defaultLetters, drawLogo, fonts
 import { festOn, upcoming, greetFor, QUOTES, quoteIndex } from './days.js';
 import { dailyPlan, PHOTO_BASE } from './dposter.js';
 
-const VERSION = '1.8.13';
+const VERSION = '1.8.14';
 const DEF = { lang: 'hi', mode: 'full', shop: { name: '', owner: '', phone: '', vpa: '', addr: '', fssai: '' }, large: false, demo: false, onboarded: false, wa: true, billTheme: 'maroon', welcome: 0, cash: null, cat: '' };
 const S = { brand: { logo: '', sign: '', logoCfg: null }, set: structuredClone(DEF), customers: [], entries: [], items: [], bills: [], expenses: [], days: [], orders: [], suppliers: [], stx: [], drows: [], ui: { q: '', tab: 'all' }, entry: null, bill: null, galla: {}, sheet: null, pickMode: 'full' };
 const $app = document.getElementById('app');
@@ -135,7 +135,7 @@ const PAY_PAGE = location.protocol === 'https:' && !/^(localhost|127\.)/.test(lo
 // संदेशों के लिए छोटा लिंक: …/pay?UPI-ID/रकम (pay.html बिना .html के खुलता है)
 const payShort = (paise) => (S.set.shop.vpa && paise > 0 ? shortPayLink({ base: PAY_PAGE.replace(/\.html$/, ''), vpa: S.set.shop.vpa, paise }) : '');
 // वितरक का डिलीवरी संदेश: बाकी हो तो छोटा पे लिंक और ऐप की लाइन
-const dlvMsg = (row, sc) => { const bal = account(entriesOf(sc.id)).bal, pl = payShort(bal); return { pl, t: delivText(row, S.items, { sc, shop: shopName(), name: sc.name, bal, day: row.day }) + (pl ? `\n\n${L('👉 पे करें: ', '👉 Pay: ')}${pl}\n\n${appLine(S.set.lang)}` : '') }; };
+const dlvMsg = (row, sc) => { const bal = account(entriesOf(sc.id)).bal, pl = payShort(bal); return { pl, t: dueHead(bal, S.set.lang) + delivText(row, S.items, { sc, shop: shopName(), name: sc.name, bal, day: row.day }) + (pl ? `\n\n${L('👉 पे करें: ', '👉 Pay: ')}${pl}\n\n${appLine(S.set.lang)}` : '') }; };
 // फ़ोटो वाली खिड़की किस ग्राहक की है (सीधी चैट के लिए)
 const sheetCust = (sh) => (sh.eid ? cust((S.entries.find((x) => x.id === sh.eid) || {}).cid) : sh.rcid ? cust(sh.rcid) : sh.did ? cust((S.drows.find((x) => x.id === sh.did) || {}).cid) : null);
 const payLink = (paise, note) => (S.set.shop.vpa && paise > 0 ? payPageLink({ base: PAY_PAGE, vpa: S.set.shop.vpa, payee: ascii(shopName()), paise, note: ascii(note), shop: shopName() }) : '');
@@ -421,13 +421,13 @@ function vKhata() {
     const k = r.bal > 0 ? 'due' : r.bal < 0 ? 'got' : 'zero';
     const tag = r.bal > 0 ? (r.dueDays >= 30 ? `<span class="due" style="font-weight:700">${r.dueDays} ${L('दिन पुराना', 'days old')}</span>` : L('लेना है', 'to collect')) : r.bal < 0 ? L('एडवांस जमा', 'advance') : L('हिसाब बराबर', 'settled');
     return `<a class="item" href="#/c/${esc(r.id)}"><span class="av ${k}">${esc(ini(r.name))}</span><span class="grow"><span class="name" style="display:block">${esc(r.name)}</span><span class="sub">${r.lastAt ? dateLabel(r.lastAt) : L('कोई एंट्री नहीं', 'No entries')}</span></span>
-    <span><span class="amt ${k === 'due' ? 'due' : k === 'got' ? 'got' : 'muted'}" style="display:block">${fmt(Math.abs(r.bal))}</span><span style="font-size:.78rem;display:block;text-align:right" class="muted">${tag}</span></span></a>`;
+    <span><span class="amt kamt ${k === 'due' ? 'due' : k === 'got' ? 'got' : 'muted'}" style="display:block">${fmt(Math.abs(r.bal))}</span><span style="font-size:.78rem;display:block;text-align:right" class="muted">${tag}</span></span></a>`;
   }).join('');
   const empty = S.customers.filter((c) => !c.del).length === 0;
   return `<main class="screen"><div class="row between"><h1 class="h1">${L('उधार खाता', 'Credit book')}</h1><button class="btn small" data-act="add-cust">${ic('plus', 18)} ${L('ग्राहक', 'Customer')}</button></div>
   ${empty ? `<div class="card empty"><div class="h2" style="color:var(--text)">${L('अभी कोई ग्राहक नहीं', 'No customers yet')}</div><p>${L('पहला ग्राहक जोड़िए या पुरानी कॉपी से सबको एक साथ लाइए।', 'Add your first customer or bring everyone from your old register.')}</p>
   <div class="grid2"><button class="btn primary" data-act="add-cust">${L('ग्राहक जोड़ें', 'Add customer')}</button><a class="btn" href="#/scan">${ic('cam', 20)} ${L('कॉपी से', 'From register')}</a></div></div>` : `
-  <div class="card row between"><div><div class="sub">${L('कुल लेना है', 'Total to collect')}</div><div class="big due">${fmt(s.lena)}</div></div><div style="text-align:right"><div class="sub">${L('आज मिला', 'Received today')}</div><div class="num got" style="font-weight:700;font-size:1.25rem">${fmt(s.todayGot)}</div></div></div>
+  <div class="card row between"><div><div class="sub" style="font-weight:700">${L('कुल लेना है', 'Total to collect')}</div><div class="big due" style="font-size:2.1rem">${fmt(s.lena)}</div></div><div style="text-align:right"><div class="sub">${L('आज मिला', 'Received today')}</div><div class="num got" style="font-weight:700;font-size:1.25rem">${fmt(s.todayGot)}</div></div></div>
   ${s.dueCount ? `<a class="btn block" href="#/remlist">📣 ${L('आज के रिमाइंडर', 'Today\'s reminders')} · ${rlSent().length}/${s.dueCount} ${L('भेजे', 'sent')}</a>` : ''}
   <label class="field">${ic('search', 20, '#6B7080')}<span class="sr">${L('ग्राहक खोजें', 'Search customers')}</span><input type="search" data-in="q" value="${esc(S.ui.q)}" placeholder="${L('नाम या नंबर से खोजें', 'Search by name or number')}"></label>
   <div class="chips">${chip('all', L('सब', 'All'), s.rows.length)}${chip('due', L('लेना है', 'To collect'), s.dueCount)}${chip('old', L('30+ दिन पुराना', '30+ days'), s.oldCount)}${chip('adv', L('एडवांस', 'Advance'), s.advCount)}</div>
@@ -448,10 +448,10 @@ function vCustomer(id) {
   return `<main class="screen no-tabs" style="padding-bottom:6.5rem"><div class="row"><a class="icon-btn plain" data-act="back" href="#/khata" aria-label="${L('वापस', 'Back')}">${ic('back', 24)}</a>
   <span class="av ${k}">${esc(ini(c.name))}</span><div class="grow"><h1 class="h2">${esc(c.name)}</h1><div class="sub">${esc(phone)}${isDist() ? ` · ${esc(cycleTxt(c.cycle))}${c.route ? ' · ' + esc(c.route) : ''}` : ''}</div></div>
   ${c.phone ? `<a class="icon-btn" href="tel:+91${esc(c.phone)}" aria-label="${L('कॉल करें', 'Call')}">${ic('call', 20)}</a>` : ''}<button class="icon-btn" data-act="cust-edit" aria-label="${L('ग्राहक बदलें', 'Edit customer')}">${ic('edit', 20)}</button></div>
-  <div class="card"><div class="row between"><span class="muted">${a.bal > 0 ? L('लेना है', 'To collect') : a.bal < 0 ? L('एडवांस जमा है', 'Advance') : L('हिसाब बराबर', 'Settled')}</span>${a.dueDays >= 1 ? `<span class="tag ${a.dueDays >= 30 ? 'due' : 'gold'}">${a.dueDays} ${L('दिन से बकाया', 'days due')}</span>` : ''}</div>
-  <div class="big ${k === 'due' ? 'due' : k === 'got' ? 'got' : ''}" style="font-size:2.1rem">${fmt(Math.abs(a.bal))}</div>${loyalOn() ? `<div class="sub" style="margin-top:.2rem">⭐ ${points(id, S.bills, loyal().per, (cust(id) || {}).ptsOpen || 0).bal} ${L('पॉइंट', 'points')}</div>` : ''}${isDist() ? (() => { const cb = Object.entries(crateBal(S.drows, id)).filter(([, v]) => v); return cb.length ? `<div class="sub" style="margin-top:.3rem">${cb.map(([co, v]) => `${esc(coName(co))}: ${v} ${L('कैरेट दुकान पर', 'crates at shop')}`).join(' · ')}</div>` : ''; })() : ''}</div>
+  <div class="card cbal ${k}"><div class="row between"><span class="cbal-l">${a.bal > 0 ? L('कुल बाकी · लेना है', 'Total due · to collect') : a.bal < 0 ? L('एडवांस जमा है', 'Advance') : L('हिसाब बराबर', 'Settled')}</span>${a.dueDays >= 1 ? `<span class="tag ${a.dueDays >= 30 ? 'due' : 'gold'}">${a.dueDays} ${L('दिन से बकाया', 'days due')}</span>` : ''}</div>
+  <div class="big cbal-a ${k === 'due' ? 'due' : k === 'got' ? 'got' : ''}">${fmt(Math.abs(a.bal))}</div>${loyalOn() ? `<div class="sub" style="margin-top:.2rem">⭐ ${points(id, S.bills, loyal().per, (cust(id) || {}).ptsOpen || 0).bal} ${L('पॉइंट', 'points')}</div>` : ''}${isDist() ? (() => { const cb = Object.entries(crateBal(S.drows, id)).filter(([, v]) => v); return cb.length ? `<div class="sub" style="margin-top:.3rem">${cb.map(([co, v]) => `${esc(coName(co))}: ${v} ${L('कैरेट दुकान पर', 'crates at shop')}`).join(' · ')}</div>` : ''; })() : ''}</div>
   ${a.bal > 0 ? `<div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.5rem">${act('remind-wa', 'wa', 'WhatsApp', 'background:var(--got-soft);border-color:var(--got-soft);color:var(--got)')}${act('remind-sms', 'sms', 'SMS')}${act('qr-cust', 'upi', L('QR से लें', 'QR'))}${act('stmt-img', 'doc', L('पूरा खाता', 'Statement'))}</div>${S.set.shop.vpa ? act('rem-img-wa', 'upi', L('QR फ़ोटो WhatsApp पर भेजें', 'Send QR image on WhatsApp')) : ''}${isDist() ? `<div class="grid2">${act('dret-open', 'box', L('माल वापसी', 'Goods return'))}</div>${c.lim > 0 && a.bal > c.lim ? `<div class="card gold" style="margin:0">${L(`उधार सीमा ${fmt(c.lim)} से ${fmt(a.bal - c.lim)} ज़्यादा`, `${fmt(a.bal - c.lim)} over the ${fmt(c.lim)} limit`)}</div>` : ''}` : ''}
-  <div class="card sand"><div class="sub" style="font-weight:700">${L('रिमाइंडर ऐसा जाएगा', 'Reminder preview')}</div><div style="font-size:.92rem;white-space:pre-line">${esc(reminder(c, a.bal))}</div></div>` : ''}
+  <div class="card sand"><div class="sub" style="font-weight:700">${L('रिमाइंडर ऐसा जाएगा', 'Reminder preview')}</div><div style="font-size:.92rem;white-space:pre-line">${esc(reminder(c, a.bal)).replace(/\*([^*\n]+)\*/g, '<b>$1</b>')}</div></div>` : ''}
   ${promiseBox(c, a.bal)}
   ${tl.length ? `<button class="btn block" data-act="khata-link">🔗 ${L('खाता लिंक भेजें — ग्राहक अपना पूरा हिसाब देखे', 'Send account link — customer sees full account')}</button>` : ''}
   <div class="sub" style="font-weight:700">${L('लेन-देन', 'Transactions')} (${tl.length})</div>
@@ -774,8 +774,11 @@ const SAMPLE_BILL = () => ({ no: 101, at: new Date().toISOString(), pay: 'udhar'
   get total() { return billTotal(this.lines); } });
 // रसीद (एंट्री) और डिलीवरी बिल की फ़ोटो: खिड़की और "सेव होते ही चैट" दोनों यहीं से
 function entryImg(e, rc, after) {
-  const theme = S.set.billTheme || 'maroon', now = after > 0 ? L('अब बाकी ', 'Now due ') + fmt(after) : after < 0 ? L('एडवांस जमा ', 'Advance ') + fmt(-after) : L('हिसाब साफ़ ✓', 'Settled ✓');
-  return remindImage({ shop: shopForImg(), cust: { name: rc.name }, head: `${L('रसीद', 'Receipt')} · ${rc.name} · ${dateLabel(e.at)}`, big: e.amt, age: `${e.kind === 'udhar' ? L('उधार लिखा', 'Credit') : L('✓ जमा किया', '✓ Paid')} · ${now}`,
+  // बाकी हो तो सबसे बड़ी रकम = कुल बाकी (ग्राहक को यही चुकाना है); आज की एंट्री नीचे पट्टी में। बाकी न हो तो आज की रकम बड़ी।
+  const theme = S.set.billTheme || 'maroon', did = `${e.kind === 'udhar' ? L('आज उधार लिखा', 'Credit today') : L('✓ आज जमा किया', '✓ Paid today')} ${fmt(e.amt)}`;
+  const top = after > 0 ? { big: after, lbl: L('कुल बाकी', 'Total due'), age: did }
+    : { big: e.amt, lbl: e.kind === 'udhar' ? L('उधार लिखा', 'Credit') : L('✓ जमा किया', '✓ Paid'), age: after < 0 ? L('एडवांस जमा ', 'Advance ') + fmt(-after) : L('हिसाब साफ़ ✓', 'Settled ✓') };
+  return remindImage({ shop: shopForImg(), cust: { name: rc.name }, head: `${L('रसीद', 'Receipt')} · ${rc.name} · ${dateLabel(e.at)}`, ...top,
     qr: after > 0 ? qrFor(after, 'Khata ' + ascii(rc.name)) : null, noQr: after < 0 ? L(`आपका ${fmt(-after)} एडवांस जमा है`, `${fmt(-after)} advance with us`) : L('हिसाब साफ़ है ✓', 'All settled ✓'), foot: L('धन्यवाद 🙏', 'Thank you 🙏'), payee: S.set.shop.owner || shopName(), logo: S.brand.logo, theme, en: S.set.lang === 'en' });
 }
 function dlvImg(row) {
@@ -831,7 +834,7 @@ async function billPreview() {
     if (BIMG.key === key && BIMG.url) { if (img) img.src = BIMG.url; return; }
     BIMG.key = key; BIMG.blob = null; if (img) img.style.opacity = '.35';
     try {
-      const blob = await remindImage({ shop: shopForImg(), cust: { name: '' }, head: `${shopName()} · ${L('भुगतान', 'Payment')}`, bal: sh.qamt, age: '', qr: qrFor(sh.qamt, sh.qnote), payee: S.set.shop.owner || shopName(), logo: S.brand.logo, theme, en: S.set.lang === 'en' });
+      const blob = await remindImage({ shop: shopForImg(), cust: { name: '' }, head: shopName(), lbl: L('भुगतान की रकम', 'Amount to pay'), bal: sh.qamt, age: '', qr: qrFor(sh.qamt, sh.qnote), payee: S.set.shop.owner || shopName(), logo: S.brand.logo, theme, en: S.set.lang === 'en' });
       if (BIMG.key !== key) return;
       if (BIMG.url) URL.revokeObjectURL(BIMG.url);
       BIMG.blob = blob; BIMG.url = URL.createObjectURL(blob);
@@ -3354,7 +3357,7 @@ const ACT = {
   },
   'milk-wa': (t) => {
     const c = cust(t.dataset.id), m = t.dataset.m, x = milkMonth(c.milk, m, todayKey()), off = x.days.filter((d) => d.l === 0).length, bal = account(entriesOf(c.id)).bal;
-    waOpen(c.phone, L(`नमस्ते ${c.name} जी,\n${monthName(m)} का दूध: ${qtyTxt(x.liters)} लीटर${off ? ` (${off} दिन छुट्टी)` : ''}\nरकम: ${fmt(x.amt)}${bal > 0 ? `\nखाते में कुल बाकी: ${fmt(bal)}` : ''}${S.set.shop.vpa ? `\nUPI: ${S.set.shop.vpa}` : ''}\n— ${shopName()}`, `Hi ${c.name}, milk for ${monthName(m)}: ${qtyTxt(x.liters)} L = ${fmt(x.amt)} — ${shopName()}`));
+    waOpen(c.phone, dueHead(bal, S.set.lang) + L(`नमस्ते ${c.name} जी,\n${monthName(m)} का दूध: ${qtyTxt(x.liters)} लीटर${off ? ` (${off} दिन छुट्टी)` : ''}\nरकम: ${fmt(x.amt)}${bal > 0 ? `\nखाते में कुल बाकी: ${fmt(bal)}` : ''}${S.set.shop.vpa ? `\nUPI: ${S.set.shop.vpa}` : ''}\n— ${shopName()}`, `Hi ${c.name}, milk for ${monthName(m)}: ${qtyTxt(x.liters)} L = ${fmt(x.amt)} — ${shopName()}`));
   },
   'onl-start': async () => { if (!pro('online')) return; S.set.online = { on: true, open: true, home: true, pick: true, min: 0, note: '', ...(S.set.online || {}) }; await saveSet(); const ok = await onlinePublish(); render(); if (ok && !PUSH.st) toast(L('✓ लिंक बन गया — अब घंटी चालू कर लें', '✓ Link ready — now turn on alerts')); },
   'onl-set': async (t) => { const k = t.dataset.k, o = { ...onl() }; o[k] = o[k] === false; if (o.home === false && o.pick === false) o[k === 'home' ? 'pick' : 'home'] = true; S.set.online = o; await saveSet(); render(); onlinePublish(true); },
@@ -3454,7 +3457,7 @@ const ACT = {
   'promise-wa': (t) => {
     const c = cust(t.dataset.id || route().id); if (!c || !c.phone) return;
     const p = c.promise || {}, bal = account(entriesOf(c.id)).bal;
-    waOpen(c.phone, L(`नमस्ते ${c.name.split(' ')[0]} जी 🙏\nआपने ${p.day ? dayAbs(p.day) : ''} को ${p.amt ? fmt(p.amt) : 'बाकी पैसा'} देने का वादा किया था।\nकुल बाकी: ${fmt(bal)}${S.set.shop.vpa ? `\nUPI: ${S.set.shop.vpa}` : ''}\n— ${shopName()}`, `Hi ${c.name}, a reminder of your promise to pay ${p.amt ? fmt(p.amt) : ''} on ${p.day || ''}. Total due: ${fmt(bal)} — ${shopName()}`));
+    waOpen(c.phone, dueHead(bal, S.set.lang) + L(`नमस्ते ${c.name.split(' ')[0]} जी 🙏\nआपने ${p.day ? dayAbs(p.day) : ''} को ${p.amt ? fmt(p.amt) : 'बाकी पैसा'} देने का वादा किया था।\nकुल बाकी: ${fmt(bal)}${S.set.shop.vpa ? `\nUPI: ${S.set.shop.vpa}` : ''}\n— ${shopName()}`, `Hi ${c.name}, a reminder of your promise to pay ${p.amt ? fmt(p.amt) : ''} on ${p.day || ''}. Total due: ${fmt(bal)} — ${shopName()}`));
   },
   'bday-poster': async (t) => {
     if (!pro('bday')) return;
