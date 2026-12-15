@@ -109,3 +109,15 @@ test('autoChat: पहले फ़ोटो क्लिपबोर्ड म�
   assert.ok(a.indexOf('clipboard.write(') > 0 && a.indexOf('waOpen(phone, cap)') > a.indexOf('clipboard.write('));
   assert.match(a, /Promise\.race\(\[mk\(\), new Promise\(\(r\) => setTimeout\(\(\) => r\(null\), 2500\)\)\]\)/);
 });
+
+test('नया Play ऐप: फ़ोटो + संदेश एक टैप में ऐप के अपने हिस्से से सीधे चैट में, न खुले तो पुराना तरीका', () => {
+  assert.match(app, /const NATIVE = \(\(\) => \{[^\n]*Android[^\n]*ns=1[^\n]*dd-native/);
+  const n = app.slice(app.indexOf('async function nativeShare'), app.indexOf('async function autoChat'));
+  assert.match(n, /if \(!NATIVE \|\| !blob\) return false/);
+  assert.match(n, /intent:\/\/send#Intent;scheme=ddshare;package=io\.github\.mbsweets\.dukandardiary;S\.phone=\$\{encodeURIComponent\(phone \|\| ''\)\};S\.text=\$\{encodeURIComponent\(cap \|\| ''\)\};S\.img=\$\{encodeURIComponent\(b64\)\};end/);
+  assert.match(n, /visibilitychange/);
+  const a = app.slice(app.indexOf('async function autoChat'), app.indexOf('async function billPreview'));
+  assert.ok(a.indexOf('nativeShare(') < a.indexOf('waOpen('), 'पहले ऐप वाला तरीका, फिर wa.me');
+  const b = app.slice(app.indexOf("'billimg-chat':"), app.indexOf("'sheet-go':"));
+  assert.ok(b.indexOf('nativeShare(') > 0 && b.indexOf('nativeShare(') < b.indexOf('waOpen('));
+});

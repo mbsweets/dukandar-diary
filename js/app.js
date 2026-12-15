@@ -26,7 +26,7 @@ import { BILL_THEMES, LOGO_COLORS, LOGO_DESIGNS, defaultLetters, drawLogo, fonts
 import { festOn, upcoming, greetFor, QUOTES, quoteIndex } from './days.js';
 import { dailyPlan, PHOTO_BASE } from './dposter.js';
 
-const VERSION = '1.8.11';
+const VERSION = '1.8.12';
 const DEF = { lang: 'hi', mode: 'full', shop: { name: '', owner: '', phone: '', vpa: '', addr: '', fssai: '' }, large: false, demo: false, onboarded: false, wa: true, billTheme: 'maroon', welcome: 0, cash: null, cat: '' };
 const S = { brand: { logo: '', sign: '', logoCfg: null }, set: structuredClone(DEF), customers: [], entries: [], items: [], bills: [], expenses: [], days: [], orders: [], suppliers: [], stx: [], drows: [], ui: { q: '', tab: 'all' }, entry: null, bill: null, galla: {}, sheet: null, pickMode: 'full' };
 const $app = document.getElementById('app');
@@ -785,9 +785,34 @@ function dlvImg(row) {
         extra: P.upiPend ? L(`UPI ${fmt(P.upiPend)} की जाँच बाकी`, `UPI ${fmt(P.upiPend)} being checked`) : '', shop: shopForImg(), cust: { name: dc.name, phone: dc.phone ? '+91 ' + dc.phone : '' }, bal,
         qr: qrFor(bal, 'Bill ' + ascii(dc.name)), logo: S.brand.logo, sign: S.brand.sign, theme, en: S.set.lang === 'en' });
 }
+// Play वाला नया ऐप (versionCode 4+) ?ns=1 के साथ खुलता है: तब फ़ोटो + संदेश एक टैप में सीधे ग्राहक की चैट में जाते हैं
+const NATIVE = (() => { try { if (!/Android/i.test(navigator.userAgent || '')) return false; if (/[?&]ns=1(&|$)/.test(location.search)) localStorage.setItem('dd-native', '1'); return localStorage.getItem('dd-native') === '1'; } catch (e) { return false; } })();
+async function toJpegB64(blob) {
+  try {
+    const bmp = await createImageBitmap(blob), cv = document.createElement('canvas'); cv.width = bmp.width; cv.height = bmp.height;
+    const x = cv.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, cv.width, cv.height); x.drawImage(bmp, 0, 0);
+    const u = cv.toDataURL('image/jpeg', 0.85); if (u.startsWith('data:image/jpeg')) return u.slice(u.indexOf(',') + 1);
+  } catch (e) { /* नीचे PNG ही */ }
+  const b = new Uint8Array(await blob.arrayBuffer()); let t = ''; for (let i = 0; i < b.length; i += 0x8000) t += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000));
+  return btoa(t);
+}
+/** ऐप का अपना हिस्सा फ़ोटो + संदेश सीधे ग्राहक की WhatsApp चैट में डाल देता है। ऐप न खुले (1.5 सेकंड में) तो false, फिर पुराना तरीका। */
+async function nativeShare(phone, cap, blob) {
+  if (!NATIVE || !blob) return false;
+  try {
+    const b64 = await toJpegB64(blob);
+    if (!b64 || b64.length > 2500000) return false;
+    const gone = new Promise((r) => { const f = () => { if (document.visibilityState === 'hidden') { document.removeEventListener('visibilitychange', f); r(true); } }; document.addEventListener('visibilitychange', f); setTimeout(() => { document.removeEventListener('visibilitychange', f); r(false); }, 1500); });
+    location.href = `intent://send#Intent;scheme=ddshare;package=io.github.mbsweets.dukandardiary;S.phone=${encodeURIComponent(phone || '')};S.text=${encodeURIComponent(cap || '')};S.img=${encodeURIComponent(b64)};end`;
+    return await gone;
+  } catch (e) { return false; }
+}
 /** सेव होते ही: QR फ़ोटो क्लिपबोर्ड में, फिर ग्राहक की चैट संदेश के साथ खुलती है (कोई और टैप नहीं)। फ़ोटो कॉपी न हो तो false। */
 async function autoChat(phone, cap, mk) {
   let ok = false;
+  if (NATIVE) {
+    try { const nb = await Promise.race([mk(), new Promise((r) => setTimeout(() => r(null), 2500))]); if (await nativeShare(phone, cap, nb)) return true; } catch (e) { /* नीचे पुराना तरीका */ }
+  }
   try {
     if (window.ClipboardItem && navigator.clipboard && navigator.clipboard.write) {
       const blob = await Promise.race([mk(), new Promise((r) => setTimeout(() => r(null), 2500))]); // देर हो तो चैट रुके नहीं
@@ -2295,7 +2320,7 @@ function renderSheet() {
     ${sh.cid ? `<button class="btn small plain" data-act="stmt-share" style="align-self:center">${L('टेक्स्ट में भेजें', 'Send as text')}</button>` : ''}
     ${(sh.did || sh.rcid) && !S.set.shop.vpa ? `<p class="sub" style="margin:0;text-align:center">${L('फ़ोटो पर QR के लिए सेटिंग में अपनी UPI ID भरें।', 'Add your UPI ID in settings to show a QR on the image.')}</p>` : ''}
     ${sh.cap ? `<div class="card sand" style="margin:0"><div class="sub" style="font-weight:700">${L('फ़ोटो के साथ यह संदेश जाएगा', 'This message goes with the photo')}</div><div style="font-size:.9rem;white-space:pre-line">${esc(sh.cap)}</div></div><p class="sub" style="margin:0;text-align:center">${L('भेजें दबाकर WhatsApp चुनें, फिर ग्राहक की चैट चुनें।', 'Tap Send, pick WhatsApp, then pick the customer chat.')}</p>` : ''}
-    ${(() => { const sc = sh.cap && sheetCust(sh); return sc && sc.phone ? `<button class="btn primary block" data-act="billimg-chat" style="background:#25A162;border-color:#25A162">${ic('wa', 20)} ${L(`सीधे ${sc.name.split(' ')[0]} की चैट में भेजें`, `Send in ${sc.name.split(' ')[0]}'s chat`)}</button><p class="sub" style="margin:0;text-align:center">${L('चैट खुलेगी, संदेश लिखा मिलेगा; फ़ोटो कॉपी रहेगी, कीबोर्ड के क्लिपबोर्ड से चिपकाकर भेजें', 'Chat opens with the message; the image is copied, paste it from the keyboard clipboard')}</p>` : ''; })()}
+    ${(() => { const sc = sh.cap && sheetCust(sh); return sc && sc.phone ? `<button class="btn primary block" data-act="billimg-chat" style="background:#25A162;border-color:#25A162">${ic('wa', 20)} ${L(`सीधे ${sc.name.split(' ')[0]} की चैट में भेजें`, `Send in ${sc.name.split(' ')[0]}'s chat`)}</button><p class="sub" style="margin:0;text-align:center">${NATIVE ? L('फ़ोटो और संदेश दोनों सीधे उनकी चैट में जाएँगे, बस Send दबाएँ', 'Image and message go straight into their chat, just tap Send') : L('चैट खुलेगी, संदेश लिखा मिलेगा; फ़ोटो कॉपी रहेगी, कीबोर्ड के क्लिपबोर्ड से चिपकाकर भेजें', 'Chat opens with the message; the image is copied, paste it from the keyboard clipboard')}</p>` : ''; })()}
     ${sh.eid ? `<button class="btn ${sh.cap && (sheetCust(sh) || {}).phone ? '' : 'primary'} block" data-act="billimg-send" style="${sh.cap && (sheetCust(sh) || {}).phone ? '' : 'background:#25A162;border-color:#25A162'}">${ic('wa', 20)} ${sh.cap && (sheetCust(sh) || {}).phone ? L('फ़ोटो + संदेश एक साथ (WhatsApp में चैट चुनें)', 'Image + message together (pick the chat)') : L('WhatsApp पर रसीद भेजें', 'Send receipt on WhatsApp')}</button><button class="btn block" data-act="sheet-close">${L('बाद में', 'Later')}</button><div class="row between" style="padding:0 .2rem"><span style="font-weight:600;color:#3D4352">${L('हर एंट्री के बाद रसीद पूछें', 'Offer a receipt after each entry')}</span><button class="toggle ${S.set.rcpt !== false ? 'on' : ''}" data-act="rcpt-toggle" aria-pressed="${S.set.rcpt !== false}" aria-label="${L('रसीद पूछें', 'Offer receipt')}"></button></div>` : sh.id || sh.oid || sh.cid || sh.did || sh.rcid || sh.qamt ? `<button class="btn ${sh.cap && (sheetCust(sh) || {}).phone ? '' : 'primary'} block" data-act="billimg-send">${ic('wa', 20)} ${sh.cap && (sheetCust(sh) || {}).phone ? L('फ़ोटो + संदेश एक साथ (WhatsApp में चैट चुनें)', 'Image + message together (pick the chat)') : L('भेजें — WhatsApp या कोई भी ऐप', 'Send — WhatsApp or any app')}</button>` : `<a class="btn block" href="#/brand" data-act="sheet-go">${L('लोगो / सिग्नेचर बदलें', 'Change logo / signature')}</a>`}`;
   } else if (sh.type === 'co') {
     const c = sh.id ? cosList().find((x) => x.id === sh.id) : { name: '', pack: 'crate', phone: '' };
@@ -3215,6 +3240,7 @@ const ACT = {
   'billimg-chat': async () => { // सीधे ग्राहक की चैट: फ़ोटो क्लिपबोर्ड में, संदेश wa.me से (वेब ऐप फ़ोटो को किसी एक चैट में सीधे नहीं भेज सकता)
     if (!BIMG.blob) { toast(L('फ़ोटो बन रही है, एक पल…', 'Preparing image…')); return; }
     const sh = S.sheet, sc = sheetCust(sh); if (!sc || !sc.phone) return;
+    if (await nativeShare(sc.phone, sh.cap || '', BIMG.blob)) return;
     let ok = false;
     try { if (window.ClipboardItem && navigator.clipboard && navigator.clipboard.write && BIMG.blob.type === 'image/png') { await navigator.clipboard.write([new ClipboardItem({ 'image/png': BIMG.blob })]); ok = true; } } catch (e) { ok = false; }
     waOpen(sc.phone, sh.cap || '');
