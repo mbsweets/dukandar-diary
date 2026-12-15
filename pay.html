@@ -22,6 +22,7 @@ main{max-width:26rem;margin:-1rem auto 2rem;padding:0 1rem}
 .sub{font-size:.9rem;color:#6B7080;margin-top:.6rem}.foot{text-align:center;color:#9A9AA2;font-size:.85rem;margin-top:1rem}
 .bad{color:#9B2C2C;font-weight:700}
 .tsub{margin-top:.4rem;font-size:.95rem;opacity:.9}.hs{text-align:left;margin-top:.8rem}.hh{font-weight:700;margin-bottom:.4rem}.hr{display:flex;gap:.6rem;align-items:center;padding:.5rem 0;border-top:1px solid #EFE8DB}.hl{flex:1;min-width:0}.hd{font-size:.82rem;color:#6B7080}.ha{font-weight:700;white-space:nowrap}.due{color:#9B2C2C}.got{color:#14633A}
+.apps{display:grid;grid-template-columns:1fr 1fr;gap:.6rem;margin:.2rem 0 1rem}.app{display:flex;align-items:center;justify-content:center;gap:.4rem;min-height:3.4rem;padding:.6rem;border-radius:.8rem;border:1px solid #E6DED0;background:#fff;color:#1E2230;font:700 1.05rem Mukta,sans-serif;text-decoration:none}.app i{width:.9rem;height:.9rem;border-radius:50%;flex:none}.app.any{grid-column:1/-1;background:#14633A;color:#fff;border-color:#14633A}.ask{font-weight:700;margin:0 0 .6rem}.na{color:#9B2C2C;font-size:.9rem;margin:-.4rem 0 .8rem}
 </style>
 </head>
 <body>
@@ -44,14 +45,29 @@ if (K) {
 }
 if (P && (!K || K.b > 0)) {
   if (!K) { document.getElementById('who').textContent = P.sn || P.pn || 'भुगतान करें'; document.getElementById('amt').textContent = P.am ? '₹' + P.am : ''; }
+  // लिंक दबाते ही: PhonePe / Google Pay / Paytm / BHIM के बड़े बटन; Android पर UPI ऐप चुनने वाली सूची अपने आप भी खुलती है
+  const and = /Android/i.test(navigator.userAgent || ''), qs = P.upi.slice(P.upi.indexOf('?') + 1);
+  const APPS = [['PhonePe', 'com.phonepe.app', 'phonepe://pay?', '#5F259F'], ['Google Pay', 'com.google.android.apps.nbu.paisa.user', 'tez://upi/pay?', '#1A73E8'],
+    ['Paytm', 'net.one97.paytm', 'paytmmp://pay?', '#00B9F1'], ['BHIM', 'in.org.npci.upiapp', 'upi://pay?', '#F47B20']];
+  const back = location.href.split('#')[0];
+  card.append(el('p', 'ask', 'किस ऐप से पे करेंगे?'));
+  if (/^#na=/.test(location.hash)) card.append(el('p', 'na', decodeURIComponent(location.hash.slice(4)) + ' इस फ़ोन में नहीं मिला, दूसरा ऐप चुनें।'));
+  const box = el('div', 'apps');
+  for (const [n, pkg, sch, c] of APPS) {
+    const a = el('a', 'app'), dot = el('i'); dot.style.background = c; a.append(dot, document.createTextNode(n));
+    a.href = and ? `intent://pay?${qs}#Intent;scheme=upi;package=${pkg};S.browser_fallback_url=${encodeURIComponent(back + '#na=' + encodeURIComponent(n))};end` : sch + qs;
+    box.append(a);
+  }
+  const any = el('a', 'app any', 'कोई भी UPI ऐप'); any.href = P.upi; box.append(any);
+  card.append(box);
   const q = el('div', 'qr'); q.innerHTML = qrSvg(P.upi); card.append(q);
   card.append(el('div', 'vpa', 'UPI ID: ' + P.pa));
-  const go = el('a', 'btn go', 'UPI ऐप से पैसे भेजें'); go.href = P.upi; card.append(go);
   const cp = el('button', 'btn copy', 'UPI ID कॉपी करें');
   cp.onclick = async () => { try { await navigator.clipboard.writeText(P.pa); cp.textContent = 'कॉपी हो गया ✓'; } catch (e) { cp.textContent = P.pa; } };
   card.append(cp);
-  card.append(el('div', 'sub', 'BHIM · PhonePe · Paytm · Google Pay — कोई भी UPI ऐप। दूसरे फ़ोन से QR स्कैन भी कर सकते हैं।'));
+  card.append(el('div', 'sub', 'दूसरे फ़ोन से QR स्कैन भी कर सकते हैं।'));
   if (K) card.append(el('div', 'sub', 'भुगतान के बाद दुकानदार जाँचकर जमा लिखेंगे।'));
+  if (!K && and && !location.hash) { try { if (!sessionStorage.getItem('dd-auto' + location.search)) { sessionStorage.setItem('dd-auto' + location.search, '1'); setTimeout(() => { location.href = P.upi; }, 400); } } catch (e) { /* बटन तो हैं */ } }
 } else if (!K) {
   card.append(el('p', 'bad', 'यह भुगतान लिंक अधूरा या ग़लत है। दुकान से नया लिंक माँगें।'));
 } else card.remove();
