@@ -36,8 +36,8 @@ public class ShareActivity extends Activity {
         s.setType("text/plain");
         if (text != null) s.putExtra(Intent.EXTRA_TEXT, text);
         if (img != null && !img.isEmpty()) {
-            int c = img.indexOf(',');
-            byte[] by = Base64.decode(c >= 0 ? img.substring(c + 1) : img, Base64.DEFAULT);
+            int cm = img.indexOf(',');
+            byte[] by = Base64.decode(cm >= 0 ? img.substring(cm + 1) : img, Base64.DEFAULT);
             if (by.length > 0 && by.length < 3_000_000) {
                 File dir = new File(c.getCacheDir(), "dd_share");
                 dir.mkdirs();
