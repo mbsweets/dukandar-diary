@@ -26,7 +26,7 @@ import { BILL_THEMES, LOGO_COLORS, LOGO_DESIGNS, defaultLetters, drawLogo, fonts
 import { festOn, upcoming, greetFor, QUOTES, quoteIndex } from './days.js';
 import { dailyPlan, PHOTO_BASE } from './dposter.js';
 
-const VERSION = '1.8.14';
+const VERSION = '1.8.15';
 const DEF = { lang: 'hi', mode: 'full', shop: { name: '', owner: '', phone: '', vpa: '', addr: '', fssai: '' }, large: false, demo: false, onboarded: false, wa: true, billTheme: 'maroon', welcome: 0, cash: null, cat: '' };
 const S = { brand: { logo: '', sign: '', logoCfg: null }, set: structuredClone(DEF), customers: [], entries: [], items: [], bills: [], expenses: [], days: [], orders: [], suppliers: [], stx: [], drows: [], ui: { q: '', tab: 'all' }, entry: null, bill: null, galla: {}, sheet: null, pickMode: 'full' };
 const $app = document.getElementById('app');
@@ -242,7 +242,8 @@ function renderInner() {
   const banner = S.set.onboarded && S.set.demo ? `<div class="banner" role="status">${ic('spark', 18)}<span class="grow">${L('यह डेमो दुकान है — नमूने का हिसाब।', 'This is a demo shop with sample data.')}</span><button class="btn small" data-act="demo-end">${L('असली हिसाब शुरू करें', 'Start real')}</button></div>` : '';
   const staffB = staffOn() ? `<div class="banner" role="status" style="background:#E8EEF8;color:#1C3D6E"><span style="font-size:1.1rem">👥</span><span class="grow"><b>${L('स्टाफ़ मोड', 'Staff mode')}</b></span><button class="btn small" data-act="staff-exit">🔓 ${L('मालिक', 'Owner')}</button></div>` : '';
   const memo = S.saveErr ? `<div class="banner" role="alert" style="background:#FBE3E0;color:#8A1C14">${L('पिछला बदलाव सेव नहीं हुआ — बैकअप फ़ाइल बनाएँ और फ़ोन में जगह ख़ाली करें।', 'Last change was not saved — make a backup and free up space.')}</div>` : db.isMemory() ? `<div class="banner" role="alert">${L('इस ब्राउज़र में डेटा सेव नहीं हो पा रहा। बैकअप फ़ाइल ज़रूर बनाएँ।', 'Data cannot be saved in this browser. Please make a backup file.')}</div>` : '';
-  $app.innerHTML = banner + staffB + memo + html + (S.set.onboarded && !['entry', 'c', 'trash', 'billnew', 'items', 'welcome', 'brand', 'logo', 'o', 'onew', 'sup', 's', 'notify', 'collect', 'cos', 'report', 'poster', 'plan', 'stock', 'scan', 'online', 'inbox', 'milk', 'fest', 'promises', 'mbimport', 'milkneed'].includes(r.name) ? vTabs(r) : '');
+  const bkB = S.set.onboarded && ['home', 'khata', ''].includes(r.name || '') ? backupBanner() : '';
+  $app.innerHTML = banner + staffB + memo + bkB + html + (S.set.onboarded && !['entry', 'c', 'trash', 'billnew', 'items', 'welcome', 'brand', 'logo', 'o', 'onew', 'sup', 's', 'notify', 'collect', 'cos', 'report', 'poster', 'plan', 'stock', 'scan', 'online', 'inbox', 'milk', 'fest', 'promises', 'mbimport', 'milkneed'].includes(r.name) ? vTabs(r) : '');
   renderSheet();
   const f = $app.querySelector('[data-autofocus]'); if (f) f.focus();
   if (r.raw !== lastRaw) { window.scrollTo(0, 0); lastRaw = r.raw; }
@@ -299,14 +300,18 @@ function vSetup(r) {
     `<form data-form="ob1" class="ob-form"><div><label class="lbl" for="sp">${L('मोबाइल नंबर', 'Mobile number')}</label><div class="field"><span class="muted">+91</span><input id="sp" name="phone" type="tel" inputmode="tel" autocomplete="tel" maxlength="16" value="${esc(ob.phone)}" placeholder="98765 43210" data-autofocus></div></div>
     <div class="card got row" style="gap:.6rem"><b aria-hidden="true">✓</b><span style="font-size:.92rem;font-weight:600">${L('कोई OTP या लॉगिन नहीं। नंबर बाद में सेटिंग से बदल सकते हैं।', 'No OTP or login. You can change the number later in settings.')}</span></div>
     ${err}<div class="grow"></div><button class="btn primary block" type="submit">${L('आगे', 'Next')}</button><a class="btn ghost block" href="#/setup?s=2">${L('अभी नहीं, बाद में डालूँगा', 'Not now, I’ll add it later')}</a></form>`;
-  else if (s === 2) {
+  else if (s === 2) body = ttl(L('हिसाब का बैकअप', 'Back up your data'), L('फ़ोन खोया, बदला या Chrome का डेटा मिटा, तब भी हिसाब सुरक्षित रहे। पहले से हिसाब है, तो यहीं वापस आ जाएगा।', 'Keep your data safe even if the phone is lost, changed or Chrome data is cleared. If you already have data, it comes back right here.')) +
+    (CL.st ? `<div class="card got row" style="gap:.6rem"><b aria-hidden="true">✓</b><span style="font-size:.92rem;font-weight:600">${L('क्लाउड बैकअप चालू', 'Cloud backup on')}: ${esc(CL.st.email)}</span></div><div class="grow"></div><a class="btn primary block" href="#/setup?s=3">${L('आगे', 'Next')}</a>`
+    : `<div class="card sand" style="font-size:.92rem;line-height:1.6"><div>☁️ ${L('हर बदलाव अपने-आप Google खाते में सेव', 'Every change saved to your Google account')}</div><div>📱 ${L('नए फ़ोन में इसी खाते से लॉगिन, सारा हिसाब वापस', 'Log in on a new phone, everything comes back')}</div><div>💸 ${L('मुफ़्त, कोई विज्ञापन नहीं', 'Free, no ads')}</div></div>
+    ${err}<div class="grow"></div><button class="btn primary block" data-act="ob-google">${ic('user', 20)} ${L('Google से बैकअप चालू करें', 'Turn on backup with Google')}</button><a class="btn ghost block" href="#/setup?s=3">${L('अभी नहीं', 'Not now')}</a>`);
+  else if (s === 3) {
     const nm = esc(ob.name.trim()) || L('आपकी दुकान', 'Your shop');
     body = ttl(L('दुकान का नाम क्या है?', 'What is your shop’s name?'), L('यही नाम बिल, रसीद और ग्राहक के संदेश पर छपेगा।', 'This name goes on bills, receipts and customer messages.')) +
     `<form data-form="ob2" class="ob-form"><div><label class="lbl" for="sn">${L('दुकान का नाम', 'Shop name')} *</label><div class="field"><input id="sn" name="name" required maxlength="40" value="${esc(ob.name)}" placeholder="${L('जैसे: गुप्ता जनरल स्टोर', 'e.g. Gupta General Store')}" data-in="obname" data-autofocus></div></div>
     <div><label class="lbl" for="so">${L('आपका नाम (ज़रूरी नहीं)', 'Your name (optional)')}</label><div class="field"><input id="so" name="owner" maxlength="40" value="${esc(ob.owner)}" placeholder="${L('जैसे: सुनील गुप्ता', 'e.g. Sunil Gupta')}"></div></div>
     <div class="card sand"><div class="sub" style="font-weight:600">${L('ग्राहक को ऐसा दिखेगा', 'Your customer will see')}</div><div class="ob-bubble">${L(`नमस्ते रमेश जी, <b data-obname>${nm}</b> में आपका ₹450 बाकी है। UPI से भेज दें।`, `Hello Ramesh ji, your ₹450 is due at <b data-obname>${nm}</b>. Please pay by UPI.`)}<div class="sub" style="margin-top:.2rem">— <span data-obname>${nm}</span>${ob.phone ? ', ' + esc(ob.phone) : ''}</div></div></div>
     ${err}<div class="grow"></div><button class="btn primary block" type="submit">${L('आगे', 'Next')}</button></form>`;
-  } else if (s === 3) body = ttl(L('आपकी दुकान किस चीज़ की है?', 'What kind of shop is it?'), L('इसी से सामान की सूची, बिल और ऑर्डर तैयार होंगे।', 'We set up items, bills and orders from this.')) +
+  } else if (s === 4) body = ttl(L('आपकी दुकान किस चीज़ की है?', 'What kind of shop is it?'), L('इसी से सामान की सूची, बिल और ऑर्डर तैयार होंगे।', 'We set up items, bills and orders from this.')) +
     `<div class="field">${ic('search', 20, '#5B6170')}<input type="search" value="${esc(ob.q)}" data-in="obq" placeholder="${L('खोजें: जैसे जूते, स्टेशनरी, गिफ़्ट', 'Search: e.g. shoes, stationery, gifts')}" aria-label="${L('दुकान का प्रकार खोजें', 'Search shop type')}"></div>
     <div class="ob-grid">${OB_CATS.filter((k) => obMatch(k, k === 'dist' ? 'दूध पनीर वितरक सप्लायर distributor supplier milk paneer' : `${catOf(k).hi} ${catOf(k).en}`, ob.q)).map((k) => { const [g, bg, col] = OB_ICON[k], on = ob.cat === k; return `<button class="ob-tile ${on ? 'on' : ''}" data-act="ob-cat" data-k="${k}" aria-pressed="${on}"><span class="ob-ic" style="background:${bg};color:${col}">${g}</span><span>${esc(obCatName(k))}</span></button>`; }).join('')}</div>
     ${err}<div class="grow"></div><button class="btn primary block" data-act="ob-next">${L('आगे', 'Next')}</button>`;
@@ -396,8 +401,6 @@ function vHome() {
   ${qa('#/onew', 'order', 'var(--got-soft)', '#14633A', L('ऑर्डर', 'Order'), en ? '' : 'New order')}${qa('#/stock', 'box', 'var(--ink-soft)', '#1C3D6E', L('सामान', 'Stock'), en ? '' : 'Stock')}${qa('#/sup', 'truck', '#EFE6F7', '#5B2A86', L('सप्लायर', 'Supplier'), en ? '' : 'Supplier')}${qa('#/scan', 'cam', 'var(--gold-soft)', '#8A5200', L('कॉपी स्कैन', 'Scan book'), en ? '' : 'Scan book')}</div></div>
   ${sug.length ? `<div class="card">${sec(L('मुनीम जी के सुझाव', 'Munim ji suggests'), `${en ? '' : 'Smart actions · '}${sug.length} ${L('काम', 'tasks')}`)}<div style="display:flex;flex-direction:column;gap:.5rem;margin-top:.6rem">${sug.join('')}</div></div>` : ''}
   ${statusCard()}${proCards()}${onlineCard()}${milkCard()}${insightCard()}
-  ${CL.st && !S.set.demo && (CL.err || (CL.st.at && Date.now() - CL.st.at > 2 * 864e5)) ? `<div class="card row" style="gap:.6rem;background:#FFF1E0;border-color:#F2C48A"><span class="grow" style="font-weight:700;color:#8A4B00">⚠️ ${CL.err ? L('क्लाउड बैकअप में दिक़्क़त', 'Cloud backup problem') : Math.floor((Date.now() - CL.st.at) / 864e5) + L(' दिन से बैकअप नहीं हुआ', ' days without backup')}</span><button class="btn small" data-act="cloud-sync" style="background:#8A4B00;border-color:#8A4B00;color:#fff">${L('अभी लें', 'Back up now')}</button></div>` : ''}
-  ${!CL.st && !S.set.demo && S.customers.length + S.bills.length >= 3 ? `<div class="card row" style="gap:.7rem;border-color:var(--gold)"><span style="font-size:1.6rem">☁️</span><span class="grow"><b style="display:block">${L('हिसाब का बैकअप चालू करें', 'Turn on backup')}</b><span class="sub">${L('फ़ोन खोने पर भी हिसाब सुरक्षित — मुफ़्त', 'Safe even if the phone is lost — free')}</span></span><button class="btn small primary" data-act="cloud-login">${L('चालू करें', 'Turn on')}</button></div>` : ''}
   ${(() => { const need = [!S.brand.logo && L('लोगो', 'Logo'), !S.set.cash && L('गल्ले का पैसा', 'Cash in hand'), !liveItems().length && L('सामान', 'Items')].filter(Boolean);
     return !S.set.welcome && !S.set.demo && need.length ? `<div class="card gold"><div class="row between"><b>${L('दुकान का सेटअप पूरा करें', 'Finish shop setup')}</b><button class="btn small plain" data-act="welcome-hide" aria-label="${L('छिपाएँ', 'Hide')}">✕</button></div><div class="sub" style="margin:.25rem 0 .6rem">${L('बाकी', 'Left')}: ${need.join(' · ')}</div><a class="btn primary block" href="#/welcome?s=1">${L('अभी पूरा करें', 'Finish now')}</a></div>` : ''; })()}
   <div class="grid2"><a class="card" href="#/khata" style="text-decoration:none;color:inherit"><div class="row" style="gap:.4rem">${ic('user', 20, '#1C3D6E')}<span class="sub">${L('ग्राहक', 'Customers')} · ${live(S.customers).length}</span></div><div class="num due" style="font-weight:800;font-size:1.1rem;margin-top:.3rem">${L('लेना', 'Get')} ${fmt(s.lena)}</div></a>
@@ -1532,7 +1535,7 @@ function printBill(b) {
 }
 
 // ---------- क्लाउड बैकअप (Google लॉगिन + Firestore) ----------
-const CL = { st: null, busy: false, err: '', t: 0 };
+const CL = { st: null, busy: false, err: '', t: 0, prev: '', iv: 0 };
 const SYNC_KV = ['settings', 'brand'];
 const cloudSave = () => db.putLocal('cloud', CL.st);
 function cloudErr(e) {
@@ -1552,6 +1555,26 @@ async function cloudSync(full) {
   try {
     const u = await cloud.user();
     if (!u || u.uid !== CL.st.uid) { CL.err = L('दोबारा लॉगिन करें', 'Please log in again'); return; }
+    let changed = 0, maxU = CL.st.lastPull || 0;
+    const seen = new Map(); // पहली बार लाए गए रिकॉर्ड — वही दोबारा ऊपर न भेजें (मुफ़्त सीमा बचे)
+    const apply = async (rows, mark) => {
+      for (const r of rows) {
+        maxU = Math.max(maxU, r.u || 0);
+        if (mark) seen.set(r.s + '|' + r.i, JSON.stringify(r.d));
+        if (r.s === 'kv') {
+          if (r.i === 'settings' && r.d && typeof r.d === 'object') { const before = JSON.stringify(S.set); S.set = { ...structuredClone(DEF), ...S.set, ...r.d, onboarded: !!(S.set.onboarded || r.d.onboarded) }; if (JSON.stringify(S.set) !== before) { await db.rawPut('kv', { k: 'settings', v: S.set }); changed++; } }
+          else if (r.i === 'brand' && r.d && typeof r.d === 'object') { S.brand = { ...S.brand, ...r.d }; await db.rawPut('kv', { k: 'brand', v: S.brand }); changed++; }
+          continue;
+        }
+        if (!db.DATA.includes(r.s) || !r.d || !r.d.id) continue;
+        const a = S[r.s], i = a.findIndex((x) => x.id === r.d.id);
+        if (i >= 0 && JSON.stringify(a[i]) === JSON.stringify(r.d)) continue;
+        if (i >= 0) a[i] = r.d; else a.push(r.d);
+        await db.rawPut(r.s, r.d); changed++;
+      }
+    };
+    // 0) नया फ़ोन / डेटा मिटा / दूसरा खाता: पहले क्लाउड से लाओ, ताकि यहाँ की नई सेटिंग-लोगो पुराने पर न चढ़ें
+    if (CL.st.pullFirst) { await apply(await cloud.pull(u.uid, 0), true); CL.st = { ...CL.st, pullFirst: false, lastPull: maxU }; await cloudSave(); }
     // 1) इस फ़ोन के बदलाव ऊपर (नए फ़ोन पर, सेटअप से पहले कुछ नहीं भेजते — वरना ख़ाली सेटिंग पुरानी पर चढ़ जाती)
     const ops = await db.opsAll();
     if (S.set.onboarded) {
@@ -1564,29 +1587,17 @@ async function cloudSync(full) {
         for (const op of [...ops].sort((a, b) => (a.at < b.at ? -1 : 1))) { if (op.store === 'kv' ? !SYNC_KV.includes(op.rid) : !db.DATA.includes(op.store) || (op.data && op.data.demo)) continue; last.set(op.store + '|' + op.rid, op); }
         recs = [...last.values()].map((op) => (op.store === 'kv' ? { s: 'kv', i: op.rid, d: op.rid === 'settings' ? S.set : S.brand } : { s: op.store, i: op.rid, d: op.data }));
       }
+      if (seen.size) recs = recs.filter((x) => seen.get(x.s + '|' + String(x.i)) !== JSON.stringify(x.d));
       if (recs.length) await cloud.push(u.uid, recs);
       await db.delOps(ops.map((o) => o.id));
     }
     // 2) दूसरे फ़ोन/पुराने बैकअप के बदलाव नीचे
     const rows = await cloud.pull(u.uid, (CL.st.lastPull || 0) - 120000);
-    let changed = 0, maxU = CL.st.lastPull || 0;
-    for (const r of rows) {
-      maxU = Math.max(maxU, r.u || 0);
-      if (r.s === 'kv') {
-        if (r.i === 'settings' && r.d && typeof r.d === 'object') { const before = JSON.stringify(S.set); S.set = { ...structuredClone(DEF), ...S.set, ...r.d, onboarded: !!(S.set.onboarded || r.d.onboarded) }; if (JSON.stringify(S.set) !== before) { await db.rawPut('kv', { k: 'settings', v: S.set }); changed++; } }
-        else if (r.i === 'brand' && r.d && typeof r.d === 'object') { S.brand = { ...S.brand, ...r.d }; await db.rawPut('kv', { k: 'brand', v: S.brand }); changed++; }
-        continue;
-      }
-      if (!db.DATA.includes(r.s) || !r.d || !r.d.id) continue;
-      const a = S[r.s], i = a.findIndex((x) => x.id === r.d.id);
-      if (i >= 0 && JSON.stringify(a[i]) === JSON.stringify(r.d)) continue;
-      if (i >= 0) a[i] = r.d; else a.push(r.d);
-      await db.rawPut(r.s, r.d); changed++;
-    }
+    await apply(rows);
     CL.st = { ...CL.st, lastPull: maxU, full: S.set.onboarded ? true : CL.st.full, at: Date.now(), n: rows.length };
     await cloudSave();
     if (changed) { normalize(); S.galla = {}; }
-    if (changed || route().name === 'more' || route().name === 'start') render();
+    if (changed || ['more', 'start', 'setup'].includes(route().name)) render();
     return { rows: rows.length, changed };
   } catch (e) { CL.err = cloudErr(e); logErr('cloud', e); if (route().name === 'more') render(); }
   finally { CL.busy = false; }
@@ -1595,10 +1606,17 @@ async function cloudLogin(restore) {
   try {
     toast(L('Google खुल रहा है…', 'Opening Google…'));
     const u = await cloud.login();
-    const other = CL.st && CL.st.uid && CL.st.uid !== u.uid;
-    CL.st = { uid: u.uid, email: u.email || '', name: u.displayName || '', lastPull: other ? 0 : (CL.st && CL.st.lastPull) || 0, full: false };
+    const other = CL.st && CL.st.uid && CL.st.uid !== u.uid, same = (CL.st && CL.st.uid === u.uid) || CL.prev === u.uid;
+    CL.st = { uid: u.uid, email: u.email || '', name: u.displayName || '', lastPull: other ? 0 : (CL.st && CL.st.lastPull) || 0, full: false, pullFirst: !same };
     await cloudSave();
+    if (!CL.iv) CL.iv = setInterval(() => cloudSync(), 180000);
     const r = await cloudSync(true);
+    if (restore === 'ob') {
+      if (S.set.onboarded) { go(homeRoute(), true); toast(L('✓ पुराना हिसाब वापस आ गया', '✓ Your data is back')); }
+      else if (r) { toast(L('✓ क्लाउड बैकअप चालू', '✓ Cloud backup on')); go('#/setup?s=3'); }
+      else { toast(CL.err || L('सिंक नहीं हुआ', 'Sync failed')); render(); }
+      return;
+    }
     if (restore && S.set.onboarded) { go(homeRoute(), true); }
     if (restore) toast(S.set.onboarded ? L('✓ पुराना हिसाब वापस आ गया', '✓ Your data is back') : L('इस अकाउंट में कोई हिसाब नहीं मिला — नई शुरुआत करें, आगे से बैकअप होता रहेगा', 'No data in this account — start fresh, backups are on'));
     else if (r) toast(L('✓ क्लाउड बैकअप चालू — हर बदलाव अपने-आप सेव होगा', '✓ Cloud backup on'));
@@ -1606,15 +1624,25 @@ async function cloudLogin(restore) {
     render();
   } catch (e) { const m = cloudErr(e); if (m) toast(m); logErr('login', e); }
 }
+/** होम/खाता पर लाल पट्टी: बैकअप बंद है, या 2 दिन से नहीं हुआ, या दिक़्क़त है */
+function backupBanner() {
+  if (S.set.demo || staffOn()) return '';
+  const red = 'background:#FBE3E0;color:#8A1C14';
+  if (!CL.st) return S.customers.length + S.bills.length + S.entries.length ? `<div class="banner" role="alert" style="${red}"><span style="font-size:1.1rem">⚠️</span><span class="grow"><b style="display:block">${L('हिसाब का बैकअप बंद है', 'Backup is off')}</b><span style="font-size:.85rem">${L('फ़ोन खोया या Chrome का डेटा मिटा, तो हिसाब चला जाएगा', 'If the phone is lost or Chrome data is cleared, your data is gone')}</span></span><button class="btn small" data-act="cloud-login" style="background:#8A1C14;border-color:#8A1C14;color:#fff">${L('चालू करें', 'Turn on')}</button></div>` : '';
+  const old = CL.st.at && Date.now() - CL.st.at > 2 * 864e5, bad = CL.err && navigator.onLine;
+  if (!old && !bad) return '';
+  return `<div class="banner" role="alert" style="${red}"><span style="font-size:1.1rem">⚠️</span><span class="grow"><b>${old ? Math.floor((Date.now() - CL.st.at) / 864e5) + L(' दिन से बैकअप नहीं हुआ', ' days without backup') : L('क्लाउड बैकअप में दिक़्क़त', 'Cloud backup problem')}</b></span><button class="btn small" data-act="cloud-sync" style="background:#8A1C14;border-color:#8A1C14;color:#fff">${L('अभी लें', 'Back up now')}</button></div>`;
+}
+const clearTip = () => `<div class="sub" style="margin-top:.4rem">💡 ${L('Chrome में “Clear data” करते समय “Cookies and site data” का टिक हटा दें, वरना फ़ोन का हिसाब मिट जाएगा।', 'When using “Clear data” in Chrome, untick “Cookies and site data”, or the data on this phone is erased.')}</div>`;
 function cloudCard() {
   if (S.set.demo) return '';
-  if (!CL.st) return `<div class="card gold"><b>☁️ ${L('क्लाउड बैकअप बंद है', 'Cloud backup is off')}</b><p class="sub" style="margin:.3rem 0 .6rem">${L('फ़ोन खोया, टूटा या बदला — तो भी हिसाब सुरक्षित रहे। दो फ़ोन में एक ही हिसाब। मुफ़्त।', 'Keep your data safe even if the phone is lost. Same data on two phones. Free.')}</p><button class="btn primary block" data-act="cloud-login">${ic('user', 20)} ${L('Google से लॉगिन करके चालू करें', 'Turn on with Google login')}</button></div>`;
+  if (!CL.st) return `<div class="card gold"><b>☁️ ${L('क्लाउड बैकअप बंद है', 'Cloud backup is off')}</b><p class="sub" style="margin:.3rem 0 .6rem">${L('फ़ोन खोया, टूटा या बदला — तो भी हिसाब सुरक्षित रहे। दो फ़ोन में एक ही हिसाब। मुफ़्त।', 'Keep your data safe even if the phone is lost. Same data on two phones. Free.')}</p><button class="btn primary block" data-act="cloud-login">${ic('user', 20)} ${L('Google से लॉगिन करके चालू करें', 'Turn on with Google login')}</button>${clearTip()}</div>`;
   const ago = CL.st.at ? Math.round((Date.now() - CL.st.at) / 60000) : null;
   return `<div class="card ${CL.err ? 'gold' : 'got'}"><div class="row between"><b>☁️ ${CL.err ? L('क्लाउड बैकअप — ध्यान दें', 'Cloud backup — attention') : L('क्लाउड बैकअप चालू ✓', 'Cloud backup on ✓')}</b>${CL.busy ? `<span class="sub">${L('सिंक हो रहा है…', 'Syncing…')}</span>` : ''}</div>
   <div class="sub" style="margin-top:.25rem">${esc(CL.st.email)}${ago !== null ? ' · ' + L('आख़िरी सिंक', 'Last sync') + ': ' + (ago < 1 ? L('अभी', 'just now') : ago < 60 ? ago + L(' मिनट पहले', ' min ago') : Math.round(ago / 60) + L(' घंटे पहले', ' h ago')) : ''}</div>
   ${CL.err ? `<div class="due" style="margin-top:.3rem;font-weight:600">${esc(CL.err)}</div>` : ''}
   <div class="sub" style="margin-top:.3rem">${L('फ़ोन बदलें तो: नए फ़ोन में ऐप खोलकर इसी Google खाते से लॉगिन करें, सारा हिसाब अपने-आप आ जाएगा।', 'New phone? Open the app and log in with this Google account; everything comes back.')}</div>
-  <div class="grid2" style="margin-top:.6rem"><button class="btn small" data-act="cloud-sync" ${CL.busy ? 'disabled' : ''}>${L('अभी सिंक करें', 'Sync now')}</button><button class="btn small plain" data-act="cloud-logout">${L('लॉगआउट', 'Log out')}</button></div></div>`;
+  <div class="grid2" style="margin-top:.6rem"><button class="btn small" data-act="cloud-sync" ${CL.busy ? 'disabled' : ''}>${L('अभी सिंक करें', 'Sync now')}</button><button class="btn small plain" data-act="cloud-logout">${L('लॉगआउट', 'Log out')}</button></div>${clearTip()}</div>`;
 }
 
 // ---------- ऐप बंद हो तब भी घंटी (Web Push, अपने सर्वर से) ----------
@@ -2751,7 +2779,7 @@ async function onSubmit0(ev) {
   for (const el of f.querySelectorAll('input[inputmode="decimal"][name]')) { const v = d[el.name]; if (v && /\d\s*[-+×÷*/−]\s*\d/.test(v) && /^[\d\s.+\-×÷*/−]+$/.test(v)) d[el.name] = calcEval(v); }
   const kind = f.dataset.form;
   if (kind === 'ob1') { const phone = d.phone ? cleanPhone(d.phone) : ''; if (d.phone && !phone) return formErr(f, L('मोबाइल नंबर 10 अंक का हो', 'Mobile must be 10 digits')); obDraft().phone = phone; return go('#/setup?s=2'); }
-  if (kind === 'ob2') { if (!(d.name || '').trim()) return formErr(f, L('दुकान का नाम लिखें', 'Enter shop name')); Object.assign(obDraft(), { name: d.name.trim(), owner: (d.owner || '').trim() }); return go('#/setup?s=3'); }
+  if (kind === 'ob2') { if (!(d.name || '').trim()) return formErr(f, L('दुकान का नाम लिखें', 'Enter shop name')); Object.assign(obDraft(), { name: d.name.trim(), owner: (d.owner || '').trim() }); return go('#/setup?s=4'); }
   if (kind === 'ob4') {
     const ob = obDraft(), gap = firstGap(ob);
     if (gap) return go(`#/setup?s=${gap}`);
@@ -3144,7 +3172,7 @@ const ACT = {
   'pick-mode': (t) => { S.pickMode = t.dataset.k; render(); },
   'ob-lang': (t) => { S.set.lang = t.dataset.k === 'en' ? 'en' : 'hi'; render(); },
   'ob-cat': (t) => { const ob = obDraft(); ob.cat = t.dataset.k; S.pickMode = suggestMode(ob.cat); render(); },
-  'ob-next': () => { if (obDraft().cat) return go('#/setup?s=4'); const p = $app.querySelector('[data-err]'); if (p) p.textContent = L('दुकान का प्रकार चुनें', 'Choose the shop type'); },
+  'ob-next': () => { if (obDraft().cat) return go('#/setup?s=5'); const p = $app.querySelector('[data-err]'); if (p) p.textContent = L('दुकान का प्रकार चुनें', 'Choose the shop type'); },
   lang: async () => { S.set.lang = S.set.lang === 'en' ? 'hi' : 'en'; if (S.set.onboarded) await saveSet(); render(); },
   large: async () => { S.set.large = !S.set.large; await saveSet(); render(); },
   demo: async () => {
@@ -3529,9 +3557,10 @@ const ACT = {
     SC.rows = null; toast(L(`✓ ${rows.length} एंट्री जुड़ गईं, ${made.size} नए ग्राहक`, `✓ ${rows.length} entries added, ${made.size} new customers`)); go('#/khata');
   },
   'cloud-restore': () => cloudLogin(true),
+  'ob-google': () => cloudLogin('ob'),
   'cloud-sync': async () => { await cloudSync(); toast(CL.err || L('✓ सिंक हो गया', '✓ Synced')); },
   'cloud-logout': () => openSheet({ type: 'confirm', title: L('क्लाउड से लॉगआउट करें?', 'Log out of cloud?'), text: L('इस फ़ोन का हिसाब फ़ोन में ही रहेगा, बस आगे के बदलाव क्लाउड पर नहीं जाएँगे।', 'Data stays on this phone; new changes will not go to the cloud.'), yes: L('लॉगआउट', 'Log out'),
-    run: async () => { try { await cloud.logout(); } catch (e) { /* ऑफ़लाइन भी चलेगा */ } CL.st = null; CL.err = ''; await cloudSave(); render(); toast(L('लॉगआउट हो गया', 'Logged out')); } }),
+    run: async () => { try { await cloud.logout(); } catch (e) { /* ऑफ़लाइन भी चलेगा */ } if (CL.st && CL.st.uid) { CL.prev = CL.st.uid; await db.putLocal('cloudPrev', CL.prev); } CL.st = null; CL.err = ''; await cloudSave(); render(); toast(L('लॉगआउट हो गया', 'Logged out')); } }),
   'stk-in': (t) => openSheet({ type: 'stkin', id: t.dataset.id }),
   'stk-set': (t) => openSheet({ type: 'stkset', id: t.dataset.id }),
   'scan-open': () => openSheet({ type: 'scan' }),
@@ -3872,7 +3901,7 @@ function hideSplash() { const sp = document.getElementById('splash'); if (sp) se
   await load();
   // घंटी/लिंक से सीधे किसी स्क्रीन पर खुले तो पहला बैक होम पर ले जाए, ऐप बंद न करे
   try { const h0 = location.hash; if (S.set && S.set.onboarded && h0 && !isHomeH(h0) && !/^#\/(setup|welcome|mbimport)/.test(h0) && history.length <= 2) { history.replaceState(null, '', homeRoute()); history.pushState(null, '', h0); } } catch {}
-  try { const kv = await db.all('kv'); const g = (k) => (kv.find((x) => x.k === k) || {}).v; NOTE.shown = g('shown') || []; NOTE.ack = g('ack') || NOTE.ack; CL.st = g('cloud') || null; PUSH.st = g('push') || null; ONL.list = Array.isArray(g('oin')) ? g('oin') : []; } catch (e) {}
+  try { const kv = await db.all('kv'); const g = (k) => (kv.find((x) => x.k === k) || {}).v; NOTE.shown = g('shown') || []; NOTE.ack = g('ack') || NOTE.ack; CL.st = g('cloud') || null; CL.prev = g('cloudPrev') || ''; PUSH.st = g('push') || null; ONL.list = Array.isArray(g('oin')) ? g('oin') : []; } catch (e) {}
   if (db.blocked) { hideSplash(); $app.innerHTML = `<main class="screen"><div class="card gold"><b>${L('ऐप नया हो रहा है', 'App is updating')}</b><p style="margin:.4rem 0 0">${L('दुकानदार डायरी किसी दूसरी टैब या खिड़की में भी खुली है। उसे बंद करके यह पेज फिर खोलें। आपका हिसाब सुरक्षित है।', 'Dukandar Diary is open in another tab. Close it and reopen this page. Your data is safe.')}</p></div></main>`; return; }
   S.pickMode = S.set.mode || 'full';
   if (S.set.onboarded && !S.set.since) { S.set.since = new Date().toISOString(); saveSet(); }
@@ -3883,7 +3912,7 @@ function hideSplash() { const sp = document.getElementById('splash'); if (sp) se
   if ('serviceWorker' in navigator && navigator.serviceWorker.controller) navigator.serviceWorker.addEventListener('controllerchange', () => { if (!S.sheet && !['entry', 'billnew', 'onew', 'dorder'].includes(route().name)) location.reload(); else toast(L('ऐप का नया वर्शन आ गया — अगली बार खोलने पर लगेगा', 'New version ready — applies next time')); });
   if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', (e) => { if (e.data && e.data.type === 'dd-go') location.hash = e.data.url; });
   notifyTick(); setInterval(() => { notifyTick(); if (route().name === 'home' && !S.sheet) render(); }, 60000);
-  if (CL.st) { setTimeout(() => cloudSync(), 2500); setInterval(() => cloudSync(), 180000); }
+  if (CL.st) { setTimeout(() => cloudSync(), 2500); CL.iv = setInterval(() => cloudSync(), 180000); }
   window.addEventListener('online', () => cloudSoon(1500));
   setTimeout(() => inboxPull(true), 3000); setInterval(() => { if (document.visibilityState === 'visible') inboxPull(); }, 60000);
   if (onl().code && Date.now() - (onl().at || 0) > 6 * 3600e3) setTimeout(() => onlinePublish(true), 6000);

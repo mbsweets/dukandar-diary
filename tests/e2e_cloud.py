@@ -46,7 +46,7 @@ with sync_playwright() as p:
     main = lambda: pg.inner_text('main')
     pg.goto(BASE); pg.wait_for_selector('[data-act="cloud-restore"]')
     check(pg.locator('[data-act="cloud-restore"]').count() == 1, 'शुरुआत में "पहले से हिसाब है? Google से लॉगिन" बटन')
-    pg.click('text=आगे बढ़ें'); pg.click('text=बाद में डालूँगा')
+    pg.click('text=आगे बढ़ें'); pg.click('text=बाद में डालूँगा'); pg.click('a[href="#/setup?s=3"]')
     pg.fill('#sn', 'टेस्ट किराना'); pg.click('button[type=submit]'); pg.click('[data-act="ob-cat"][data-k="kirana"]'); pg.click('[data-act="ob-next"]')
     pg.click('[data-form="ob4"] button[type=submit]'); pg.wait_for_selector('text=तैयार है'); pg.evaluate("location.hash = '#/welcome?s=1'")
     pg.wait_for_selector('text=दुकान की पहचान')
@@ -111,10 +111,27 @@ with sync_playwright() as p:
     pg2.goto(BASE + '#/khata'); pg2.wait_for_selector('text=रमेश यादव')
     check('सीता देवी' in pg2.inner_text('main'), 'नए फ़ोन पर Google लॉगिन से पूरा हिसाब वापस')
     pg2.goto(BASE + '#/more'); pg2.wait_for_selector('text=क्लाउड बैकअप चालू ✓'); check(True, 'नए फ़ोन पर बैकअप भी चालू')
+    # Chrome का डेटा मिटा: वापसी बटन छोड़कर नया सेटअप, फिर बैकअप चालू — पुरानी सेटिंग न बदले
+    def fresh():
+        c = b.new_context(viewport={'width': 390, 'height': 844}, locale='hi-IN'); c.add_init_script(FIRE)
+        c.add_init_script("if (!localStorage.getItem('__fs')) localStorage.setItem('__fs', " + json.dumps(pg2.evaluate("localStorage.getItem('__fs')")) + ");")
+        x = c.new_page(); x.on('pageerror', lambda e: errs.append(str(e))); return x
+    pg3 = fresh(); pg3.goto(BASE); pg3.click('text=आगे बढ़ें'); pg3.click('text=बाद में डालूँगा')
+    check('Google से बैकअप चालू करें' in pg3.inner_text('main') and 'कदम 2 / 5' in pg3.inner_text('main'), 'सेटअप कदम 2: Google बैकअप')
+    pg3.click('a[href="#/setup?s=3"]'); pg3.fill('#sn', 'नई दुकान'); pg3.click('button[type=submit]'); pg3.click('[data-act="ob-cat"][data-k="kirana"]'); pg3.click('[data-act="ob-next"]')
+    pg3.click('[data-form="ob4"] button[type=submit]'); pg3.wait_for_selector('text=तैयार है')
+    pg3.goto(BASE + '#/more'); pg3.click('[data-act="cloud-login"]'); pg3.wait_for_selector('text=क्लाउड बैकअप चालू ✓'); pg3.wait_for_timeout(400)
+    fs3 = json.loads(pg3.evaluate("localStorage.getItem('__fs')")); st = [v for v in fs3.values() if v['s'] == 'kv' and v['i'] == 'settings'][0]['j']
+    check('टेस्ट किराना' in st and 'नई दुकान' not in st, 'डेटा मिटने के बाद नया सेटअप: क्लाउड की दुकान की सेटिंग नहीं बदली')
+    pg3.goto(BASE + '#/khata'); pg3.wait_for_selector('text=रमेश यादव'); check(True, 'पुराने ग्राहक भी वापस आए')
+    pg4 = fresh(); pg4.goto(BASE); pg4.click('text=आगे बढ़ें'); pg4.click('text=बाद में डालूँगा'); pg4.click('[data-act="ob-google"]')
+    pg4.wait_for_selector('text=टेस्ट किराना', timeout=8000); pg4.goto(BASE + '#/khata'); pg4.wait_for_selector('text=सीता देवी')
+    check(True, 'सेटअप के Google कदम से पुराना हिसाब सीधे वापस')
     # दूसरे फ़ोन का बदलाव पहले में
     pg.goto(BASE + '#/more'); pg.click('[data-act="cloud-sync"]'); pg.wait_for_timeout(500)
     pg.click('[data-act="cloud-logout"]'); pg.click('[data-act="confirm-yes"]'); pg.wait_for_selector('text=क्लाउड बैकअप बंद है')
     pg.goto(BASE + '#/khata'); check('रमेश यादव' in main(), 'लॉगआउट के बाद भी फ़ोन का हिसाब सुरक्षित')
+    check('हिसाब का बैकअप बंद है' in pg.inner_text('body'), 'बैकअप बंद होने पर खाते पर लाल चेतावनी')
     check(not errs, 'कोई JS एरर नहीं: ' + '; '.join(errs[:3]))
     b.close()
 print(f'\nसब ठीक: {ok}')

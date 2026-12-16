@@ -12,13 +12,13 @@ test('सुझाया तरीका', () => {
   assert.equal(suggestMode('kirana'), 'full');
   assert.equal(suggestMode(''), 'full');
 });
-test('कदम 1-4 के बीच', () => {
-  assert.equal(obStep(undefined), 1); assert.equal(obStep('3'), 3); assert.equal(obStep('9'), 4); assert.equal(obStep('-2'), 1); assert.equal(obStep('x'), 1);
+test('कदम 1-5 के बीच', () => {
+  assert.equal(obStep(undefined), 1); assert.equal(obStep('3'), 3); assert.equal(obStep('9'), 5); assert.equal(obStep('-2'), 1); assert.equal(obStep('x'), 1);
 });
 test('नाम और प्रकार के बिना आगे नहीं, मोबाइल ज़रूरी नहीं', () => {
-  assert.equal(firstGap({}), 2);
-  assert.equal(firstGap({ name: '  ' }), 2);
-  assert.equal(firstGap({ name: 'गुप्ता स्टोर' }), 3);
+  assert.equal(firstGap({}), 3);
+  assert.equal(firstGap({ name: '  ' }), 3);
+  assert.equal(firstGap({ name: 'गुप्ता स्टोर' }), 4);
   assert.equal(firstGap({ name: 'गुप्ता स्टोर', cat: 'kirana' }), 0);
 });
 test('खोज', () => {

@@ -21,7 +21,7 @@ with sync_playwright() as p:
     pg.on('console', lambda m: m.type == 'error' and errs.append(m.text))
     main = lambda: pg.inner_text('main')
     sub = lambda: pg.click('.sheet button[type=submit]')
-    pg.goto(BASE); pg.click('text=आगे बढ़ें'); pg.click('text=बाद में डालूँगा')
+    pg.goto(BASE); pg.click('text=आगे बढ़ें'); pg.click('text=बाद में डालूँगा'); pg.click('a[href="#/setup?s=3"]')
     pg.fill('#sn', 'राज वितरक'); pg.click('button[type=submit]'); pg.wait_for_selector('[data-act="ob-cat"]')
     pg.click('[data-act="ob-cat"][data-k="dist"]'); pg.click('[data-act="ob-next"]'); pg.wait_for_selector('[data-form="ob4"]')
     check(pg.locator('.mode-card.on[data-k="dist"]').count() == 1, 'वितरक चुनने पर वितरक तरीका सुझाया')

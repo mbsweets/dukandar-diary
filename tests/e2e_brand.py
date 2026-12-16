@@ -17,7 +17,7 @@ with sync_playwright() as p:
     pg = ctx.new_page(); errs = []
     pg.on('pageerror', lambda e: errs.append(str(e)))
     pg.on('console', lambda m: m.type == 'error' and errs.append(m.text))
-    pg.goto(BASE); pg.click('text=आगे बढ़ें'); pg.click('text=बाद में डालूँगा')
+    pg.goto(BASE); pg.click('text=आगे बढ़ें'); pg.click('text=बाद में डालूँगा'); pg.click('a[href="#/setup?s=3"]')
     pg.fill('#sn', 'MB Sweets'); pg.fill('#so', 'पंकज गुप्ता'); pg.click('button[type=submit]'); pg.click('[data-act="ob-cat"][data-k="sweets"]'); pg.click('[data-act="ob-next"]')
     pg.click('[data-form="ob4"] button[type=submit]'); pg.wait_for_selector('text=तैयार है'); pg.evaluate("location.hash = '#/welcome?s=1'")
     pg.wait_for_selector('text=दुकान की पहचान')
