@@ -20,6 +20,7 @@ const ctx = {
     getUuid: () => crypto.randomUUID(), newBlob: (s) => ({ getBytes: () => toS8(Buffer.from(s)) })
   },
   UrlFetchApp: { fetch: (url, opt) => { fetched.push({ url, opt }); if (/accounts:lookup/.test(url)) return { getResponseCode: () => 200, getContentText: () => JSON.stringify({ users: [{ localId: 'U1' }] }) };
+    if (/generativelanguage/.test(url) && /बिल पढ़ने में माहिर/.test(opt.payload)) return { getResponseCode: () => 200, getContentText: () => JSON.stringify({ candidates: [{ content: { parts: [{ text: '{"kind":"sup","party":"शर्मा ट्रेडर्स 9876543210","date":"2026-12-10","lines":[{"name":"चीनी","qty":"10","unit":"kg","rate":"42","amt":"420","unsure":["rate","xx"]},{"name":"","amt":0}],"total":"420","paid":"100","unsure":["date","bad"]}' }] } }] }) };
     if (/generativelanguage/.test(url)) return { getResponseCode: () => 200, getContentText: () => JSON.stringify({ candidates: [{ content: { parts: [{ text: '{"rows":[{"name":"रमेश 9876543210","amt":250,"type":"udhar"},{"name":"सुरेश","amt":"100","type":"jama","date":"2026-12-08"},{"name":"","amt":5}]}' }] } }] }) };
     return { getResponseCode: () => 201 }; } },
   ScriptApp: { getProjectTriggers: () => [], newTrigger: () => ({ timeBased: () => ({ everyMinutes: () => ({ create() {} }) }) }) },
@@ -66,6 +67,11 @@ const gem = fetched.find((f) => /generativelanguage/.test(f.url)); check(gem && 
   const key = crypto.createPublicKey({ key: { kty: 'EC', crv: 'P-256', x: b64u(k.slice(1, 33)), y: b64u(k.slice(33)) }, format: 'jwk' });
   check(crypto.verify('sha256', Buffer.from(jwt[0] + '.' + jwt[1]), { key, dsaEncoding: 'ieee-p1363' }, Buffer.from(jwt[2].replace(/-/g, '+').replace(/_/g, '/'), 'base64')), 'VAPID हस्ताक्षर असली (ES256 सही)'); }
 check(post({ action: 'scan', tok, img: 'A'.repeat(5000) }).ok, 'दूसरी फ़ोटो');
+{ const bl = post({ action: 'bill', tok, imgs: ['A'.repeat(5000), 'B'.repeat(5000)], hint: 'sup', items: ['चीनी', 'आटा 9123456789'] });
+  check(bl.ok && bl.bill.kind === 'sup' && bl.bill.party === 'शर्मा ट्रेडर्स' && bl.bill.lines.length === 1 && bl.bill.lines[0].qty === 10 && bl.bill.lines[0].unsure.join() === 'rate' && bl.bill.total === 420 && bl.bill.paid === 100 && bl.bill.unsure.join() === 'date', 'बिल की फ़ोटो: पार्टी (फ़ोन हटा), लाइन, कुल, जमा, शक वाले खाने');
+  const g = JSON.parse(fetched.filter((f) => /generativelanguage/.test(f.url)).pop().opt.payload);
+  check(g.contents[0].parts.length === 3 && g.contents[0].parts[0].text.includes('चीनी') && !g.contents[0].parts[0].text.includes('9123456789'), 'बिल: पूरा पन्ना + ज़ूम टुकड़ा, सामान सूची गई (फ़ोन नंबर नहीं)');
+  check(post({ action: 'bill', tok, imgs: ['short'] }).error === 'img' && post({ action: 'bill', tok }).error === 'img', 'बिल: ग़लत/ख़ाली फ़ोटो रोकी'); }
 
 // ---------- ऑनलाइन दुकान ----------
 const get = (q) => JSON.parse(ctx.doGet({ parameter: q }).s);

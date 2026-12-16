@@ -43,8 +43,9 @@ hr{border:0;border-top:1px solid #E2DBCB;margin:2rem 0}
 <h2>3. इंटरनेट वाली दूसरी सुविधाएँ (आपकी मर्ज़ी से)</h2>
 <ul>
   <li><b>फ़ोटो से खाता:</b> आप कॉपी या रजिस्टर की जो फ़ोटो चुनते हैं, वह पढ़ने के लिए Google की Gemini AI सेवा को भेजी जाती है। हम वह फ़ोटो अपने पास नहीं रखते।</li>
+  <li><b>बिल की फ़ोटो:</b> आप जिस बिल की फ़ोटो चुनते हैं, उसे साफ़ करके और कुछ हिस्से ज़ूम करके पढ़ने के लिए Google Gemini को भेजा जाता है। साथ में आपके सामान के नाम जाते हैं, फ़ोन नंबर या पता नहीं। बिल के साथ जोड़ी गई फ़ोटो सिर्फ़ आपके फ़ोन में रहती है, क्लाउड बैकअप में नहीं जाती।</li>
   <li><b>सहायक (AI):</b> सवाल का जवाब देने के लिए ऐप गिनती, रकम और नाम Google Gemini को भेजता है। फ़ोन नंबर या पता नहीं भेजा जाता।</li>
-  <li><b>Gemini की free सेवा:</b> फ़ोटो से खाता और सहायक के लिए हम Gemini की free सेवा इस्तेमाल करते हैं। उसमें Google भेजा गया डेटा (फ़ोटो, सवाल, नाम और रकम) अपनी सेवाएँ सुधारने के लिए रख और इस्तेमाल कर सकता है। यह न चाहें तो ये दो सुविधाएँ इस्तेमाल न करें।</li>
+  <li><b>Gemini की free सेवा:</b> फ़ोटो से खाता, बिल की फ़ोटो और सहायक के लिए हम Gemini की free सेवा इस्तेमाल करते हैं। उसमें Google भेजा गया डेटा (फ़ोटो, सवाल, नाम और रकम) अपनी सेवाएँ सुधारने के लिए रख और इस्तेमाल कर सकता है। यह न चाहें तो ये सुविधाएँ इस्तेमाल न करें।</li>
   <li><b>ऑनलाइन ऑर्डर लिंक:</b> अगर आप अपनी दुकान का ऑर्डर लिंक बनाते हैं, तो दुकान का नाम और सामान की सूची हमारे सर्वर (Google Apps Script) पर रहती है। ग्राहक ऑर्डर देते समय अपना नाम, नंबर, पता और चाहें तो लोकेशन भरता है। यह ऑर्डर सिर्फ़ तब तक सर्वर पर रहता है जब तक आपका ऐप उसे ले न ले, और 7 दिन से पुराना अपने-आप मिट जाता है। ऑर्डर की हालत (मंज़ूर, रास्ते में, पहुँचा) 14 दिन तक रहती है।</li>
   <li><b>घंटी (नोटिफ़िकेशन):</b> ऐप बंद होने पर याद दिलाने के लिए सर्वर पर आपके फ़ोन का नोटिफ़िकेशन पता और याद का समय रहता है। घंटी में ग्राहक का नाम, नंबर या पता नहीं जाता।</li>
 </ul>
@@ -90,7 +91,8 @@ hr{border:0;border-top:1px solid #E2DBCB;margin:2rem 0}
   <li><b>On your phone:</b> shop details, customer and shop names and phone numbers, credit and payment entries, bills, orders, stock and settings are stored on the device (IndexedDB). PINs are stored only as a hash.</li>
   <li><b>Optional cloud backup:</b> if you sign in with Google, Google Firebase receives your Google account name, email and photo, and your records are stored in Firestore under your account, readable only by you.</li>
   <li><b>Optional online features:</b> notebook photos you choose and assistant questions (counts, amounts and names, never phone numbers or addresses) are sent to Google Gemini for processing. Online order links keep your shop name and item list on our Google Apps Script server; customer orders (name, phone, address, optional location) stay there only until your app fetches them, at most 7 days; order status for 14 days. Push reminders store your device's notification endpoint and reminder times.</li>
-  <li><b>Gemini free tier:</b> notebook photos and assistant questions use the free Gemini API, where Google may keep and use the data sent (photos, questions, names and amounts) to improve its services. If you do not want that, do not use these two features.</li>
+  <li><b>Bill photos:</b> a bill photo you choose is cleaned up and sent, with a few zoomed parts and your item names (never phone numbers or addresses), to Google Gemini to read it. The photo you attach to a bill stays only on your phone and is not part of the cloud backup.</li>
+  <li><b>Gemini free tier:</b> notebook photos, bill photos and assistant questions use the free Gemini API, where Google may keep and use the data sent (photos, questions, names and amounts) to improve its services. If you do not want that, do not use these features.</li>
   <li><b>Sharing:</b> WhatsApp and share actions only open your phone's share sheet; you send messages yourself.</li>
   <li><b>Permissions:</b> camera (barcode, notebook photo), microphone (voice entry), notifications, Bluetooth (receipt printer), each used only when you use that feature.</li>
   <li><b>We do not</b> show ads, use ad or tracking SDKs, or sell or rent any data. The app does not process payments; UPI payments go directly between the customer's UPI app and the shop.</li>

@@ -1,6 +1,6 @@
 /* ================= दुकानदार डायरी — सर्वर (Google Apps Script) =================
    1) ऐप बंद हो तब भी तय समय पर घंटी (Web Push — MB Sweets वाला आज़माया हुआ कोड)
-   2) कॉपी/रजिस्टर की फ़ोटो से खाता (Gemini AI)
+   2) कॉपी/रजिस्टर की फ़ोटो से खाता (Gemini AI) + बिल की फ़ोटो से माल/उधार (पूरा पन्ना + ज़ूम वाले टुकड़े)
    3) ऑनलाइन दुकान: ग्राहक लिंक से ऑर्डर दे → दुकानदार के फ़ोन पर घंटी (30 मिनट तक हर 5 मिनट, जब तक ऐप ऑर्डर न ले ले)
    4) ग्राहक अपने ऑर्डर की हालत देखे (मंज़ूर / रास्ते में / पहुँचा) — सर्वर पर सिर्फ़ id + हालत, 14 दिन
    5) सहायक AI (Gemini) — ऐप सिर्फ़ गिनती/रकम/नाम भेजता है, फ़ोन नंबर या पता कभी नहीं
@@ -11,12 +11,12 @@
    - घंटी में ग्राहक का नाम, फ़ोन या पता कभी नहीं जाता
    - Gemini की चाबी सिर्फ़ Script properties (GEMINI_KEY) में — कोड या ऐप में कभी नहीं
    पहली बार: setup() चलाएँ → Deploy → Web app (Execute as: Me, Who has access: Anyone) */
-var VERSION = 4;
+var VERSION = 5;
 var BK_DIR = 'Dukandar Diary Backup';
 var FB_API_KEY = 'AIzaSyC_wUadj-Zoapie-XoPVnnnTghjJZGB60I';   // Firebase की सार्वजनिक web key (गुप्त नहीं)
 var APP_URL = 'https://mbsweets.github.io/dukandar-diary/';
 var MODELS = ['gemini-flash-latest', 'gemini-flash-lite-latest', 'gemini-2.5-flash'];
-var SCAN_PER_DAY = 40;          // एक दुकानदार दिन में कितनी फ़ोटो पढ़वा सके
+var SCAN_PER_DAY = 40;          // एक दुकानदार दिन में कितनी फ़ोटो पढ़वा सके (कॉपी और बिल अलग-अलग गिने)
 var WIN_MS = 20 * 60000;        // समय निकलने के 20 मिनट तक ही घंटी (देर रात पुरानी घंटी नहीं)
 var GENERIC = {                 // ऐप कई दिन न खुले तो रोज़ वाली याद — बिना किसी हिसाब के
   galla: ['गल्ला मिलान का समय', 'आज की बिक्री और गल्ला मिलाकर दिन बंद करें', '#/galla'],
@@ -92,6 +92,7 @@ function doPost(e) {
     if (b.action === 'plan') return out_(plan_(uid, b));
     if (b.action === 'unsub') return out_(unsub_(uid, b));
     if (b.action === 'scan') return out_(scan_(uid, b));
+    if (b.action === 'bill') return out_(bill_(uid, b));
     if (b.action === 'shop') return out_(shopSave_(uid, b));
     if (b.action === 'inbox') return out_({ ok: true, list: inbox_(uid) });
     if (b.action === 'ack') return out_(ack_(uid, b.ids));
@@ -234,6 +235,60 @@ function scan_(uid, b) {
           type: q && q.type === 'jama' ? 'jama' : 'udhar', date: /^\d{4}-\d{2}-\d{2}$/.test(String(q && q.date)) ? String(q.date) : '', note: str_(q && q.note, 40).replace(/\+?\d[\d\s-]{5,}\d/g, '').trim() };
       }).filter(function (q) { return q.name && q.amt > 0 && q.amt < 10000000; });
       return { ok: true, rows: rows, model: MODELS[i] };
+    }
+    if (code === 400 && /API key|API_KEY/i.test(r.getContentText())) return { ok: false, error: 'key' };
+    if (code === 403) return { ok: false, error: 'key' };
+    last = code === 429 ? 'quota' : 'ai';
+  }
+  return { ok: false, error: last };
+}
+
+/* ---------- बिल की फ़ोटो (सप्लायर का बिल → माल + स्टॉक; ग्राहक का बिल → उधार) ---------- */
+var BILL_PROMPT = 'तुम भारतीय दुकानों के बिल पढ़ने में माहिर हो। पहली फ़ोटो पूरा बिल है, बाकी फ़ोटो उसी बिल के बड़े (ज़ूम) टुकड़े हैं — ' +
+  'लिखावट उन्हीं टुकड़ों में ध्यान से पढ़ो और पूरे बिल से मिलाओ; एक ही लाइन दो टुकड़ों में दिखे तो एक ही बार गिनो। ' +
+  'बिल छपा हो या हाथ से लिखा, हिंदी, अंग्रेज़ी या दोनों में हो सकता है। हर अंक अलग-अलग ध्यान से पढ़ो: 1 और 7, 4 और 9, 5 और 6, 0 और 6, ' +
+  'हिंदी अंक (०१२३४५६७८९) भी। "/-" और "=" रकम के बाद आते हैं, उन्हें अंक मत समझो। कटा हुआ (काटकर दोबारा लिखा) हो तो नया वाला लो। ' +
+  'हर सामान की लाइन: नाम (जैसा लिखा है, हिंदी हो तो देवनागरी में; आम छोटे नाम पूरे कर सकते हो जैसे "चीनी", पर नया सामान मत गढ़ो), ' +
+  'मात्रा, इकाई (kg, ग्राम, लीटर, ml, पीस, पैकेट, दर्जन, बोरी आदि), रेट (एक इकाई का दाम) और उस लाइन की रकम। ' +
+  'जाँचो: मात्रा × रेट = रकम हो, और सब लाइनों का जोड़ = बिल का कुल। न मिले तो फिर से पढ़ो; फिर भी पक्का न हो तो अंदाज़े से सही मत बनाओ — ' +
+  'जो पढ़ा वही लिखो और उस खाने का नाम unsure में डालो ("name","qty","rate","amt")। ' +
+  'ऊपर से: पार्टी का नाम (बिल देने वाली दुकान/सप्लायर, या जिसके नाम बिल बना — ग्राहक), तारीख़ (YYYY-MM-DD; साल न लिखा हो तो इस साल का), बिल नंबर, ' +
+  'कुल रकम (total) और जितना पैसा उसी समय दे दिया/मिल गया (paid: "जमा", "नकद मिला", "advance", "paid"; न लिखा हो तो 0)। ' +
+  'पक्का न हो तो "party","date","total","paid" में से नाम ऊपर वाली unsure सूची में डालो। ' +
+  'kind: बिल किसी सप्लायर/थोक वाले ने दुकान को दिया (माल ख़रीदा) तो "sup", दुकान ने ग्राहक को दिया (उधार/बेचा) तो "cust"; पक्का न हो तो hint वाला। ' +
+  'फ़ोन नंबर, पता, GSTIN, बैंक खाता कभी मत लिखना। पढ़ा ही न जाए तो वह लाइन छोड़ दो। ' +
+  'सिर्फ़ JSON दो: {"kind":"sup","party":"","date":"","billNo":"","lines":[{"name":"","qty":0,"unit":"","rate":0,"amt":0,"unsure":[]}],"total":0,"paid":0,"unsure":[],"note":""}';
+var PII_ = /\+?\d[\d\s-]{8,}\d/g;
+function bill_(uid, b) {
+  var key = props_().getProperty('GEMINI_KEY');
+  if (!key) return { ok: false, error: 'nokey' };
+  var imgs = Array.isArray(b.imgs) ? b.imgs.slice(0, 5) : [];
+  if (!imgs.length) return { ok: false, error: 'img' };
+  for (var k = 0; k < imgs.length; k++) { var im = String(imgs[k] || ''); if (im.length < 2000 || im.length > 1800000 || !/^[A-Za-z0-9+\/=]+$/.test(im.slice(0, 200))) return { ok: false, error: 'img' }; }
+  if (!rate_('bl_' + uid + '_' + istKey_(Date.now()), SCAN_PER_DAY, 86400)) return { ok: false, error: 'limit' };
+  var hint = b.hint === 'cust' ? 'cust' : 'sup';
+  var names = (Array.isArray(b.items) ? b.items : []).slice(0, 200).map(function (x) { return str_(x, 40).replace(PII_, ''); }).filter(String);
+  var parts = [{ text: BILL_PROMPT + ' hint: "' + hint + '". इस साल: ' + istKey_(Date.now()).slice(0, 4) + '.' + (names.length ? ' दुकान की सामान सूची (नाम मिलते हों तो इन्हीं जैसे लिखो): ' + names.join(', ') : '') }];
+  imgs.forEach(function (im) { parts.push({ inlineData: { mimeType: 'image/jpeg', data: String(im) } }); });
+  var body = JSON.stringify({ contents: [{ role: 'user', parts: parts }], generationConfig: { temperature: 0, responseMimeType: 'application/json' } });
+  var last = 'ai';
+  for (var i = 0; i < MODELS.length; i++) {
+    var r = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + MODELS[i] + ':generateContent',
+      { method: 'post', contentType: 'application/json', headers: { 'x-goog-api-key': key }, payload: body, muteHttpExceptions: true });
+    var code = r.getResponseCode();
+    if (code === 200) {
+      var j = js_(r.getContentText(), {}), c = (j.candidates || [])[0], txt = '';
+      ((c && c.content && c.content.parts) || []).forEach(function (p) { if (!p.thought) txt += p.text || ''; });
+      var x = js_(txt.replace(/^```(json)?|```$/g, '').trim(), null);
+      if (!x || typeof x !== 'object') { last = 'ai'; continue; }
+      var n2 = function (v) { var n = Number(String(v == null ? '' : v).replace(/,/g, '').replace(/[^\d.\-]/g, '')); return isFinite(n) && n >= 0 && n < 10000000 ? Math.round(n * 1000) / 1000 : 0; };
+      var un = function (a, ok) { return (Array.isArray(a) ? a : []).map(String).filter(function (f) { return ok.indexOf(f) >= 0; }); };
+      var lines = (Array.isArray(x.lines) ? x.lines : []).slice(0, 80).map(function (l) {
+        return { name: str_(l && l.name, 60).replace(PII_, '').trim(), qty: n2(l && l.qty), unit: str_(l && l.unit, 12).trim(), rate: n2(l && l.rate), amt: n2(l && l.amt), unsure: un(l && l.unsure, ['name', 'qty', 'rate', 'amt']) };
+      }).filter(function (l) { return l.name || l.amt > 0; });
+      return { ok: true, model: MODELS[i], bill: { kind: x.kind === 'cust' ? 'cust' : x.kind === 'sup' ? 'sup' : hint, party: str_(x.party, 40).replace(PII_, '').trim(),
+        date: /^\d{4}-\d{2}-\d{2}$/.test(String(x.date)) ? String(x.date) : '', billNo: str_(x.billNo, 20).trim(), lines: lines,
+        total: n2(x.total), paid: n2(x.paid), unsure: un(x.unsure, ['party', 'date', 'total', 'paid']), note: str_(x.note, 120).replace(PII_, '').trim() } };
     }
     if (code === 400 && /API key|API_KEY/i.test(r.getContentText())) return { ok: false, error: 'key' };
     if (code === 403) return { ok: false, error: 'key' };
