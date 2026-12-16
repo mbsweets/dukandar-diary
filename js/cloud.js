@@ -29,11 +29,17 @@ export const docKey = (s, i) => `${s}~${String(i).replace(/\//g, '_')}`;
 export async function user() { const f = await load(); if (f.auth.authStateReady) await f.auth.authStateReady(); return f.auth.currentUser; }
 export async function login() {
   const f = await load(), p = new f.m.GoogleAuthProvider();
+  if (window.DDN) { // Play ऐप: फ़ोन का अपना "Google से साइन इन" पर्दा, फिर वही Firebase खाता
+    const v = await window.DDN.call('signIn');
+    if (!v || !v.token) { const e = new Error(v && v.error || 'native-login'); e.code = v && v.cancel ? 'auth/popup-closed-by-user' : 'auth/native'; throw e; }
+    const r = await f.m.signInWithCredential(f.auth, f.m.GoogleAuthProvider.credential(v.token));
+    return r.user;
+  }
   p.setCustomParameters({ prompt: 'select_account' });
   const r = await f.m.signInWithPopup(f.auth, p);
   return r.user;
 }
-export async function logout() { const f = await load(); await f.m.signOut(f.auth); }
+export async function logout() { const f = await load(); await f.m.signOut(f.auth); if (window.DDNative) try { window.DDNative.signOut(); } catch (e) { /* कुछ नहीं */ } }
 
 /** recs = [{ s, i, d }] — 400 के बैच में ऊपर भेजो */
 export async function push(uid, recs) {

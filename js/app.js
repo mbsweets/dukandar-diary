@@ -27,7 +27,7 @@ import { festOn, upcoming, greetFor, QUOTES, quoteIndex } from './days.js';
 import { dailyPlan, PHOTO_BASE } from './dposter.js';
 import { normUnit, convQty, normName as bsNorm, bestMatch, rankByName, cleanBill, billCheck, isDup, linesNote, fileToCanvas, prepare, photoPut, photoGet, photoDel } from './billscan.js';
 
-const VERSION = '1.8.16';
+const VERSION = '1.9.0';
 const DEF = { lang: 'hi', mode: 'full', shop: { name: '', owner: '', phone: '', vpa: '', addr: '', fssai: '' }, large: false, demo: false, onboarded: false, wa: true, billTheme: 'maroon', welcome: 0, cash: null, cat: '' };
 const S = { brand: { logo: '', sign: '', logoCfg: null }, set: structuredClone(DEF), customers: [], entries: [], items: [], bills: [], expenses: [], days: [], orders: [], suppliers: [], stx: [], drows: [], ui: { q: '', tab: 'all' }, entry: null, bill: null, galla: {}, sheet: null, pickMode: 'full' };
 const $app = document.getElementById('app');
@@ -794,7 +794,7 @@ function dlvImg(row) {
         qr: qrFor(bal, 'Bill ' + ascii(dc.name)), logo: S.brand.logo, sign: S.brand.sign, theme, en: S.set.lang === 'en' });
 }
 // Play वाला नया ऐप (versionCode 4+) ?ns=1 के साथ खुलता है: तब फ़ोटो + संदेश एक टैप में सीधे ग्राहक की चैट में जाते हैं
-const NATIVE = (() => { try { if (!/Android/i.test(navigator.userAgent || '')) return false; if (/[?&]ns=1(&|$)/.test(location.search)) localStorage.setItem('dd-native', '1'); return localStorage.getItem('dd-native') === '1'; } catch (e) { return false; } })();
+const NATIVE = (() => { try { if (window.DDNative) return true; if (!/Android/i.test(navigator.userAgent || '')) return false; if (/[?&]ns=1(&|$)/.test(location.search)) localStorage.setItem('dd-native', '1'); return localStorage.getItem('dd-native') === '1'; } catch (e) { return false; } })();
 async function toJpegB64(blob) {
   try {
     const bmp = await createImageBitmap(blob), cv = document.createElement('canvas'); cv.width = bmp.width; cv.height = bmp.height;
@@ -809,6 +809,7 @@ async function nativeShare(phone, cap, blob) {
   if (!NATIVE || !blob) return false;
   try {
     const b64 = await toJpegB64(blob);
+    if (window.DDNative && b64) { window.DDNative.share(phone || '', cap || '', b64); return true; }
     if (!b64 || b64.length > 2500000) return false;
     const gone = new Promise((r) => { const f = () => { if (document.visibilityState === 'hidden') { document.removeEventListener('visibilitychange', f); r(true); } }; document.addEventListener('visibilitychange', f); setTimeout(() => { document.removeEventListener('visibilitychange', f); r(false); }, 1500); });
     location.href = `intent://send#Intent;scheme=ddshare;package=io.github.mbsweets.dukandardiary;S.phone=${encodeURIComponent(phone || '')};S.text=${encodeURIComponent(cap || '')};S.img=${encodeURIComponent(b64)};end`;
@@ -1093,7 +1094,7 @@ async function notifyTick() {
   try {
     const plan = currentPlan().map(({ id, at, title, body, url }) => ({ id, at, title, body, url }));
     const str = JSON.stringify(plan);
-    if (str !== NOTE.planStr) { NOTE.planStr = str; await db.putLocal('plan', plan); }
+    if (str !== NOTE.planStr) { NOTE.planStr = str; await db.putLocal('plan', plan); if (window.DDNative && S.set.onboarded) try { window.DDNative.plan(str); } catch (e) { /* कुछ नहीं */ } }
     if (S.set.onboarded) { pushSync(plan); driveAuto(); }
     if (!notifOK() || !S.set.onboarded) return;
     let due = dueNow(plan, Date.now(), NOTE.shown);
@@ -1490,10 +1491,19 @@ function vStock() {
 }
 
 // ---------- बारकोड स्कैन ----------
-const canScan = () => 'BarcodeDetector' in window && navigator.mediaDevices && navigator.mediaDevices.getUserMedia;
+const canScan = () => !!window.DDNative || 'BarcodeDetector' in window && navigator.mediaDevices && navigator.mediaDevices.getUserMedia;
 const SCAN = { stream: null, timer: 0, last: '', lastAt: 0 };
 function stopScan() { clearTimeout(SCAN.timer); if (SCAN.stream) { SCAN.stream.getTracks().forEach((t) => t.stop()); SCAN.stream = null; } }
+async function nativeScan() { // Play ऐप: फ़ोन का Google वाला स्कैनर, बिल में एक के बाद एक
+  SCAN.stream = { getTracks: () => [] };
+  const v = await window.DDN.call('scan');
+  if (!S.sheet || S.sheet.type !== 'scan') return;
+  if (!v || !v.code) { SCAN.stream = null; if (v && v.error) toast(L('स्कैनर नहीं खुला', 'Scanner did not open')); closeSheet(); return; }
+  onCode(v.code);
+  if (S.sheet && S.sheet.type === 'scan' && S.sheet.mode !== 'item') nativeScan(); else SCAN.stream = null;
+}
 async function startScan() {
+  if (window.DDN) { nativeScan(); return; }
   const v = $sheet.querySelector('#scanv'); if (!v) return;
   try {
     SCAN.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
@@ -1631,12 +1641,12 @@ async function cloudLogin(restore) {
 function backupBanner() {
   if (S.set.demo || staffOn()) return '';
   const red = 'background:#FBE3E0;color:#8A1C14';
-  if (!CL.st) return S.customers.length + S.bills.length + S.entries.length ? `<div class="banner" role="alert" style="${red}"><span style="font-size:1.1rem">⚠️</span><span class="grow"><b style="display:block">${L('हिसाब का बैकअप बंद है', 'Backup is off')}</b><span style="font-size:.85rem">${L('फ़ोन खोया या Chrome का डेटा मिटा, तो हिसाब चला जाएगा', 'If the phone is lost or Chrome data is cleared, your data is gone')}</span></span><button class="btn small" data-act="cloud-login" style="background:#8A1C14;border-color:#8A1C14;color:#fff">${L('चालू करें', 'Turn on')}</button></div>` : '';
+  if (!CL.st) return S.customers.length + S.bills.length + S.entries.length ? `<div class="banner" role="alert" style="${red}"><span style="font-size:1.1rem">⚠️</span><span class="grow"><b style="display:block">${L('हिसाब का बैकअप बंद है', 'Backup is off')}</b><span style="font-size:.85rem">${window.DDNative ? L('फ़ोन खोया या बदला, तो हिसाब चला जाएगा', 'If the phone is lost or changed, your data is gone') : L('फ़ोन खोया या Chrome का डेटा मिटा, तो हिसाब चला जाएगा', 'If the phone is lost or Chrome data is cleared, your data is gone')}${!window.DDNative && /Android/i.test(navigator.userAgent) ? ' ' + L('Play का नया ऐप आने वाला है, उसमें हिसाब बैकअप से ही आएगा।', 'A new Play app is coming; your data moves to it only through backup.') : ''}</span></span><button class="btn small" data-act="cloud-login" style="background:#8A1C14;border-color:#8A1C14;color:#fff">${L('चालू करें', 'Turn on')}</button></div>` : '';
   const old = CL.st.at && Date.now() - CL.st.at > 2 * 864e5, bad = CL.err && navigator.onLine;
   if (!old && !bad) return '';
   return `<div class="banner" role="alert" style="${red}"><span style="font-size:1.1rem">⚠️</span><span class="grow"><b>${old ? Math.floor((Date.now() - CL.st.at) / 864e5) + L(' दिन से बैकअप नहीं हुआ', ' days without backup') : L('क्लाउड बैकअप में दिक़्क़त', 'Cloud backup problem')}</b></span><button class="btn small" data-act="cloud-sync" style="background:#8A1C14;border-color:#8A1C14;color:#fff">${L('अभी लें', 'Back up now')}</button></div>`;
 }
-const clearTip = () => `<div class="sub" style="margin-top:.4rem">💡 ${L('Chrome में “Clear data” करते समय “Cookies and site data” का टिक हटा दें, वरना फ़ोन का हिसाब मिट जाएगा।', 'When using “Clear data” in Chrome, untick “Cookies and site data”, or the data on this phone is erased.')}</div>`;
+const clearTip = () => window.DDNative ? '' : `<div class="sub" style="margin-top:.4rem">💡 ${L('Chrome में “Clear data” करते समय “Cookies and site data” का टिक हटा दें, वरना फ़ोन का हिसाब मिट जाएगा।', 'When using “Clear data” in Chrome, untick “Cookies and site data”, or the data on this phone is erased.')}</div>`;
 function cloudCard() {
   if (S.set.demo) return '';
   if (!CL.st) return `<div class="card gold"><b>☁️ ${L('क्लाउड बैकअप बंद है', 'Cloud backup is off')}</b><p class="sub" style="margin:.3rem 0 .6rem">${L('फ़ोन खोया, टूटा या बदला — तो भी हिसाब सुरक्षित रहे। दो फ़ोन में एक ही हिसाब। मुफ़्त।', 'Keep your data safe even if the phone is lost. Same data on two phones. Free.')}</p><button class="btn primary block" data-act="cloud-login">${ic('user', 20)} ${L('Google से लॉगिन करके चालू करें', 'Turn on with Google login')}</button>${clearTip()}</div>`;
