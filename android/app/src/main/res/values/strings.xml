@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="appName">दुकानदार डायरी</string>
-    <string name="launchUrl">https://mbsweets.github.io/dukandar-diary/?src=app&amp;ns=1</string>
+    <string name="launchUrl">https://mbsweets.github.io/dukandar-diary/?src=app</string>
     <string name="providerAuthority">io.github.mbsweets.dukandardiary.fileprovider</string>
-    <string name="assetStatements" translatable="false">[{ \"relation\": [\"delegate_permission/common.handle_all_urls\"], \"target\": {\"namespace\": \"web\", \"site\": \"https://mbsweets.github.io\"}}]</string>
+    <!-- Firebase प्रोजेक्ट dukandar-diary का Web client ID: फ़ोन के Google साइन इन से मिला टोकन इसी के नाम बनता है -->
+    <string name="webClientId" translatable="false">864521159731-5vgk1vjtjraqgm198g5aeqntv902ciuc.apps.googleusercontent.com</string>
 </resources>

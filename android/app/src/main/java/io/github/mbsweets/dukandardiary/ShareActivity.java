@@ -19,16 +19,17 @@ public class ShareActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
-        try { send(getIntent()); } catch (Exception e) { /* कुछ न खुले तो चुपचाप वापस ऐप में */ }
+        Intent in = getIntent();
+        try { toWhatsApp(this, in.getStringExtra("phone"), in.getStringExtra("text"), in.getStringExtra("img")); } catch (Exception e) { /* कुछ न खुले तो चुपचाप वापस ऐप में */ }
         finish();
     }
 
-    private boolean has(String pkg) {
-        try { getPackageManager().getPackageInfo(pkg, 0); return true; } catch (PackageManager.NameNotFoundException e) { return false; }
+    private static boolean has(android.content.Context c, String pkg) {
+        try { c.getPackageManager().getPackageInfo(pkg, 0); return true; } catch (PackageManager.NameNotFoundException e) { return false; }
     }
 
-    private void send(Intent in) throws Exception {
-        String phone = in.getStringExtra("phone"), text = in.getStringExtra("text"), img = in.getStringExtra("img");
+    /** नया ऐप (MainActivity) भी यही इस्तेमाल करता है */
+    static void toWhatsApp(android.content.Context c, String phone, String text, String img) throws Exception {
         if (phone != null) phone = phone.replaceAll("\\D", "");
         if (phone != null && phone.length() == 10) phone = "91" + phone;
         Intent s = new Intent(Intent.ACTION_SEND);
@@ -38,25 +39,28 @@ public class ShareActivity extends Activity {
             int c = img.indexOf(',');
             byte[] by = Base64.decode(c >= 0 ? img.substring(c + 1) : img, Base64.DEFAULT);
             if (by.length > 0 && by.length < 3_000_000) {
-                File dir = new File(getCacheDir(), "dd_share");
+                File dir = new File(c.getCacheDir(), "dd_share");
                 dir.mkdirs();
                 boolean png = by.length > 3 && (by[0] & 0xff) == 0x89 && by[1] == 'P' && by[2] == 'N' && by[3] == 'G';
                 File f = new File(dir, png ? "hisab.png" : "hisab.jpg");
                 try (FileOutputStream o = new FileOutputStream(f)) { o.write(by); }
-                Uri u = FileProvider.getUriForFile(this, getString(R.string.providerAuthority), f);
+                Uri u = FileProvider.getUriForFile(c, c.getString(R.string.providerAuthority), f);
                 s.setType(png ? "image/png" : "image/jpeg");
                 s.putExtra(Intent.EXTRA_STREAM, u);
                 s.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
             }
         }
         // WhatsApp Business पहले (दुकानदार अक्सर वही चलाते हैं), फिर सामान्य WhatsApp
-        String pkg = has("com.whatsapp.w4b") ? "com.whatsapp.w4b" : has("com.whatsapp") ? "com.whatsapp" : null;
+        String pkg = has(c, "com.whatsapp.w4b") ? "com.whatsapp.w4b" : has(c, "com.whatsapp") ? "com.whatsapp" : null;
         if (pkg != null) {
             Intent w = new Intent(s);
             w.setPackage(pkg);
             if (phone != null && phone.length() >= 11) w.putExtra("jid", phone + "@s.whatsapp.net"); // सीधे उसी ग्राहक की चैट
-            try { startActivity(w); return; } catch (Exception e) { /* नीचे शेयर-सूची */ }
+            w.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            try { c.startActivity(w); return; } catch (Exception e) { /* नीचे शेयर-सूची */ }
         }
-        startActivity(Intent.createChooser(s, null));
+        Intent ch = Intent.createChooser(s, null);
+        ch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        c.startActivity(ch);
     }
 }

@@ -1,2 +1,2 @@
 <?xml version="1.0" encoding="utf-8"?>
-<paths><files-path name="twa_splash" path="twa_splash/" /><cache-path name="dd_share" path="dd_share/" /></paths>
+<paths><cache-path name="dd_share" path="dd_share/" /><cache-path name="dd_cam" path="dd_cam/" /><external-files-path name="dd_dl" path="Download/" /></paths>

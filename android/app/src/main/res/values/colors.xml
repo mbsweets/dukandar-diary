@@ -2,4 +2,5 @@
 <resources>
     <color name="brand">#7A1F1F</color>
     <color name="nav">#FFFFFF</color>
+    <color name="paper">#FBF8F1</color>
 </resources>

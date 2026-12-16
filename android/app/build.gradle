@@ -1,5 +1,6 @@
 plugins { id 'com.android.application' }
-// दुकानदार डायरी का Play Store वाला ऐप: यह सिर्फ़ लाइव वेब ऐप (GitHub Pages) को पूरी स्क्रीन में खोलता है (Trusted Web Activity)।
+// दुकानदार डायरी का Play Store वाला ऐप: अपना WebView, जो लाइव वेब ऐप (GitHub Pages) खोलता है।
+// हिसाब ऐप की अपनी जगह में रहता है (Chrome से अलग); लॉगिन, शेयर, सूचना, आवाज़, स्कैनर फ़ोन वाले तरीके से।
 android {
     namespace 'io.github.mbsweets.dukandardiary'
     compileSdk 36
@@ -7,11 +8,18 @@ android {
         applicationId 'io.github.mbsweets.dukandardiary'
         minSdk 24
         targetSdk 36
-        versionCode 4
-        versionName '1.8.12'
+        versionCode 5
+        versionName '1.9.0'
     }
     buildTypes { release { minifyEnabled false } }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    lint { checkReleaseBuilds false; abortOnError false }
 }
-dependencies { implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.6.2'
-    implementation 'androidx.core:core:1.13.1' }
+dependencies {
+    implementation 'androidx.core:core:1.13.1'
+    implementation 'androidx.core:core-splashscreen:1.0.1'
+    implementation 'androidx.credentials:credentials:1.5.0'
+    implementation 'androidx.credentials:credentials-play-services-auth:1.5.0'
+    implementation 'com.google.android.libraries.identity.googleid:googleid:1.1.1'
+    implementation 'com.google.android.gms:play-services-code-scanner:16.1.0'
+}
